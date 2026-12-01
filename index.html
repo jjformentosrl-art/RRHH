@@ -1063,6 +1063,33 @@
 .org-chart.editing .org-box:hover, .org-chart.editing .org-person:hover, .org-chart.editing .org-gtitle:hover { outline-color: var(--accent); }
 .org-chart.editing .org-person:hover { background: rgba(108,71,255,0.08); }
 </style>
+<style id="objCss">
+  .obj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; flex-shrink: 0; }
+  .obj-card { background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--border-strong); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .obj-card.obj-ok { border-top-color: var(--success); }
+  .obj-card.obj-no { border-top-color: var(--danger); }
+  .obj-top { display: flex; align-items: center; gap: 8px; }
+  .obj-top h4 { flex: 1; font-size: 14px; line-height: 1.25; }
+  .obj-ico { font-size: 20px; }
+  .obj-val { font-size: 28px; font-weight: 700; line-height: 1.05; }
+  .obj-bar { height: 6px; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .obj-bar span { display: block; height: 100%; background: currentColor; }
+  .obj-meta { font-size: 12px; color: var(--text3); font-weight: 600; }
+  .obj-sub { font-size: 12.5px; color: var(--text2); }
+  .obj-card details summary, .obj-crit summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+  .obj-tbl { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  .obj-tbl th, .obj-tbl td { padding: 5px 7px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  .obj-tbl th { color: var(--text3); font-size: 11px; text-transform: uppercase; }
+  .obj-h { font-size: 15px; flex-shrink: 0; }
+  .obj-anual { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .obj-anual th, .obj-anual td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
+  .obj-anual td:first-child, .obj-anual th:first-child { white-space: normal; min-width: 220px; }
+  .obj-mc { cursor: pointer; }
+  .obj-mc.obj-sel { background: rgba(27, 95, 193, 0.10); }
+  .obj-anual .obj-tot td { background: var(--surface2); }
+  .obj-crit { flex-shrink: 0; font-size: 12.5px; color: var(--text2); }
+  .obj-crit ul { margin: 8px 0 0 18px; display: flex; flex-direction: column; gap: 4px; }
+</style>
 <style id="scrollGeneralCss">
 /* ═══ SCROLL GENERAL POR PÁGINA ═══
    Cada página (panel) se desplaza completa, vertical y horizontalmente.
@@ -1142,6 +1169,7 @@
     <button class="tab" onclick="showTab('ropa')">👕 Entrega Ropa</button>
     <button class="tab" onclick="showTab('limpieza')">🧹 Limpieza</button>
     <div class="tabs-label">Seguridad e Higiene</div>
+    <button class="tab" onclick="showTab('objetivos')">🎯 Objetivos de Seguridad</button>
     <button class="tab" onclick="showTab('racks')">🏗️ Control de Racks</button>
     <button class="tab" onclick="showTab('equipos')">🚜 Equipos de Manipuleo</button>
     <button class="tab" onclick="showTab('camiones')">🚚 Checklist Camiones</button>
@@ -2649,6 +2677,40 @@
           <thead><tr><th>Fecha</th><th>Unidad</th><th>Tipo</th><th>Trabajo realizado</th><th>Detalle</th><th>Km / hs</th><th>Taller</th><th></th></tr></thead>
           <tbody id="mtRTbody"></tbody>
         </table></div>
+      </div>
+    </div>
+
+    <!-- OBJETIVOS DE SEGURIDAD -->
+    <div class="panel" id="panel-objetivos">
+      <div class="aud-scroll">
+        <div class="link-box" style="font-family:inherit">🎯 Los resultados se calculan solos con lo que ya cargaste en Control de Racks, Equipos de Manipuleo, Checklist Camiones, Reportes de Velocidad, Auditoría Cruzada, Capacitaciones y los planes de acción, tomando solo los registros del mes elegido.</div>
+        <div class="toolbar" style="padding-left:0">
+          <label style="font-size:13px;color:var(--text2);font-weight:600">🗓️ Mes:</label>
+          <button class="btn btn-secondary btn-sm" onclick="objMesMover(-1)" title="Mes anterior">←</button>
+          <input type="month" class="filter-select" id="objMes" onchange="renderObjetivos()" style="max-width:170px">
+          <button class="btn btn-secondary btn-sm" onclick="objMesMover(1)" title="Mes siguiente">→</button>
+          <button class="btn btn-secondary btn-sm" onclick="document.getElementById('objMes').value=licHoyISO().slice(0,7);renderObjetivos()">Este mes</button>
+          <button class="btn btn-secondary" style="margin-left:auto" onclick="objExportCSV()">⬇ CSV del año</button>
+        </div>
+        <div id="objNota"></div>
+        <div class="stats" id="objStats"></div>
+        <div class="obj-grid" id="objGrid"></div>
+        <h3 class="obj-h">📅 Registro mensual del año <span style="font-weight:500;font-size:12px;color:var(--text3)">(tocá un mes para verlo arriba)</span></h3>
+        <div class="table-wrap"><table class="obj-anual" id="objAnual"></table></div>
+        <details class="obj-crit">
+          <summary>ℹ️ ¿Cómo se calcula cada objetivo?</summary>
+          <ul>
+            <li><b>Racks:</b> cada pasillo tiene que tener un control de menos de 3 meses al cierre del mes (o a hoy, si es el mes en curso). Cumple si todos los pasillos están vigentes.</li>
+            <li><b>Equipos de manipuleo:</b> checks realizados ÷ días a controlar (mismo cálculo que “Cumplimiento” en Equipos: no cuentan fuera de servicio, sin uso, vacaciones ni licencias). Meta 90%.</li>
+            <li><b>Checklist de camiones:</b> salidas con checklist ÷ salidas con chofer o ayudante asignado. Meta 90%.</li>
+            <li><b>Excesos de velocidad:</b> cantidad de reportes del mes contra el mes anterior. Cumple si bajaron, o si no hubo ninguno.</li>
+            <li><b>Hallazgos críticos:</b> críticos detectados en el mes (racks, equipos y camiones) que figuran como resueltos. Cumple si no queda ninguno abierto. Se usa el estado actual de cada hallazgo.</li>
+            <li><b>Auditorías cruzadas:</b> cada zona con al menos una auditoría en el mes.</li>
+            <li><b>Resultados de auditorías:</b> promedio de los resultados de las auditorías del mes. Meta 90%.</li>
+            <li><b>Capacitaciones:</b> al menos 1 capacitación completada en el mes (según fecha realizada, o programada si no hay), para llegar a 12 al año.</li>
+            <li><b>Planes de acción:</b> planes de racks, equipos y auditoría cruzada creados hasta el cierre del mes que ya están completados. Meta 90%. No incluye el plan de Satisfacción de Clientes.</li>
+          </ul>
+        </details>
       </div>
     </div>
 
@@ -16718,10 +16780,10 @@ function distAutocompletar() {
 // ═══════════════════════════════════════════════════
 // RENDIMIENTO: render por pestaña, listas limitadas, buscadores con espera
 // ═══════════════════════════════════════════════════
-var TAB_NAMES = ['nomina','analisis','conducta','deposito','distribucion','vacaciones','licencias','reclamos','encuestas','fichadas','ropa','limpieza','capacitaciones','auditorias','racks','equipos','camiones','velocidad','vehdocs','mantenimiento','organigrama'];
+var TAB_NAMES = ['nomina','analisis','conducta','deposito','distribucion','vacaciones','licencias','reclamos','encuestas','fichadas','ropa','limpieza','capacitaciones','auditorias','racks','equipos','camiones','velocidad','vehdocs','mantenimiento','objetivos','organigrama'];
 var _tabsDirty = new Set();
 // Pestañas que se vuelven a dibujar cada vez que se abren (igual que antes)
-var TAB_ALWAYS = { analisis:1, licencias:1, distribucion:1, reclamos:1, encuestas:1, fichadas:1, limpieza:1, capacitaciones:1, auditorias:1, racks:1, equipos:1, camiones:1, velocidad:1, vehdocs:1, mantenimiento:1, organigrama:1, ropa:1 };
+var TAB_ALWAYS = { analisis:1, licencias:1, distribucion:1, reclamos:1, encuestas:1, fichadas:1, limpieza:1, capacitaciones:1, auditorias:1, racks:1, equipos:1, camiones:1, velocidad:1, vehdocs:1, mantenimiento:1, objetivos:1, organigrama:1, ropa:1 };
 var TAB_RENDER = {
   nomina:        function () { renderNomina(); renderStats(); renderFilters(); },
   analisis:      function () { renderAnalysis(); },
@@ -16743,6 +16805,7 @@ var TAB_RENDER = {
   velocidad:     function () { renderVelocidad(); },
   vehdocs:       function () { renderVehDocs(); },
   mantenimiento: function () { renderMantenimiento(); },
+  objetivos:     function () { renderObjetivos(); },
   organigrama:   function () { renderOrganigrama(); }
 };
 function renderTab(tab) {
@@ -17890,6 +17953,302 @@ async function ganGenerar() {
   const slug = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
   await alPreviewCanvas(cv, 'ganador_bpl_' + ganArea + '_' + slug + '.png');
 }
+// ═══════════════════════════════════════════════════
+// OBJETIVOS DE SEGURIDAD: análisis mensual automático
+// Toma los datos ya cargados en Racks, Equipos, Camiones, Velocidad,
+// Auditoría Cruzada y Capacitaciones, limitados al mes elegido.
+// ═══════════════════════════════════════════════════
+const OBJ_MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const OBJ_MESES_C = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+// Metas (en %). Se pueden cambiar acá.
+const OBJ_META = { equipos: 90, camiones: 90, audRes: 90, planes: 90 };
+const OBJ_LISTA = [
+  { k: 'racks',     ico: '🏗️', t: 'Inspecciones de racks',                    meta: 'Todos los pasillos con control vigente (se controlan cada 3 meses)' },
+  { k: 'equipos',   ico: '🚜', t: 'Control diario de equipos de manipuleo',   meta: 'Al menos ' + OBJ_META.equipos + '% de cumplimiento' },
+  { k: 'camiones',  ico: '🚚', t: 'Checklist de seguridad de camiones',       meta: 'Al menos ' + OBJ_META.camiones + '% de salidas con checklist' },
+  { k: 'velocidad', ico: '⚡', t: 'Reducción de excesos de velocidad',        meta: 'Menos reportes que el mes anterior' },
+  { k: 'criticos',  ico: '⛔', t: 'Resolución de hallazgos críticos',         meta: '100% de los críticos del mes resueltos' },
+  { k: 'audcruz',   ico: '🔍', t: 'Cumplimiento de auditorías cruzadas',      meta: 'Todas las zonas auditadas 1 vez al mes' },
+  { k: 'audres',    ico: '📊', t: 'Resultados de auditorías',                 meta: 'Promedio de al menos ' + OBJ_META.audRes + '%' },
+  { k: 'capac',     ico: '🎓', t: 'Plan anual de capacitación',               meta: 'Al menos 1 capacitación realizada por mes (12 al año)' },
+  { k: 'planes',    ico: '🎯', t: 'Cierre de planes de acción',               meta: 'Al menos ' + OBJ_META.planes + '% de los planes cerrados' }
+];
+
+function objMesActual() { return licHoyISO().slice(0, 7); }
+function objFinMes(mes) { const p = mes.split('-').map(Number); return mes + '-' + licPad(new Date(p[0], p[1], 0).getDate()); }
+function objRef(mes) { const fin = objFinMes(mes), hoy = licHoyISO(); return fin > hoy ? hoy : fin; }
+function objMesPrev(mes) { const p = mes.split('-').map(Number), d = new Date(p[0], p[1] - 2, 1); return d.getFullYear() + '-' + licPad(d.getMonth() + 1); }
+function objMesTxt(mes) { const p = mes.split('-').map(Number); return OBJ_MESES[p[1] - 1] + ' ' + p[0]; }
+function objEnMes(f, mes) { return licDia(f).slice(0, 7) === mes; }
+function objPct(a, b) { return b > 0 ? Math.round(a * 1000 / b) / 10 : null; }
+function objFmtPct(p) { return p === null || p === undefined ? '—' : String(p).replace('.', ',') + '%'; }
+function objCorto(s, n) { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+function objSiNo(v) { return v ? '<span class="badge badge-green">✅</span>' : '<span class="badge badge-red">❌</span>'; }
+function objBadge(e) {
+  return e === 'ok' ? '<span class="badge badge-green">✅ Cumple</span>'
+    : e === 'no' ? '<span class="badge badge-red">❌ No cumple</span>'
+    : '<span class="badge badge-gray">⚪ Sin datos</span>';
+}
+function objTabla(heads, rows, vacio) {
+  if (!rows.length) return '<div style="font-size:12px;color:var(--text3);margin-top:8px">' + (vacio || 'Sin registros') + '</div>';
+  return '<div style="overflow-x:auto"><table class="obj-tbl"><thead><tr>' + heads.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+}
+
+// 1) Inspecciones de racks: cada pasillo debe tener un control con menos de 3 meses al cierre del mes
+function objRacks(mes) {
+  const cfg = rkConfig(), pas = rkPasillosOrden(cfg), ref = objRef(mes);
+  let vig = 0, enMesTot = 0;
+  const filas = pas.map(p => {
+    const cs = sgOrdenFecha(rackControlesData.filter(c => String(c.pasillo) === p && licDia(c.fecha) <= ref));
+    const u = cs[0], prox = u ? rkProximoISO(u.fecha) : '';
+    const ok = !!u && prox >= ref; if (ok) vig++;
+    const enMes = rackControlesData.filter(c => String(c.pasillo) === p && objEnMes(c.fecha, mes)).length; enMesTot += enMes;
+    return ['<b>' + licEsc(p) + '</b>', u ? fmtDate(u.fecha) : 'Sin controles', prox ? fmtDate(prox) : '—', enMes, objSiNo(ok)];
+  });
+  const pct = objPct(vig, pas.length);
+  return {
+    pct, estado: pas.length ? (vig === pas.length ? 'ok' : 'no') : 'nd',
+    valor: vig + ' / ' + pas.length,
+    sub: 'pasillos con control vigente' + (mes === objMesActual() ? ' hoy' : ' al cierre del mes') + ' · ' + enMesTot + ' control(es) realizados en el mes',
+    detalle: objTabla(['Pasillo', 'Último control', 'Vence', 'Controles en el mes', 'Vigente'], filas, 'No hay pasillos configurados')
+  };
+}
+
+// 2) Control diario de equipos de manipuleo (mismo cálculo que "Cumplimiento" en Equipos de Manipuleo)
+function objEquipos(mes) {
+  const r = eqCumpCalc(mes); let h = 0, c = 0;
+  r.filas.forEach(f => { h += f.hechos; c += f.aCont; });
+  const pct = objPct(h, c);
+  const filas = r.filas.map(f => [licEsc(f.resp), f.equipos.map(licEsc).join('<br>'), f.hechos + ' / ' + f.aCont, f.pct === null ? '—' : objFmtPct(f.pct)]);
+  return {
+    pct, estado: pct === null ? 'nd' : (pct >= OBJ_META.equipos ? 'ok' : 'no'),
+    valor: objFmtPct(pct),
+    sub: h + ' checks realizados sobre ' + c + ' días a controlar (' + r.dias.length + ' días hábiles)',
+    detalle: objTabla(['Responsable', 'Equipos', 'Checks', '%'], filas, 'No hay responsables asignados a equipos')
+  };
+}
+
+// 3) Checklist de seguridad de camiones: salidas con checklist / salidas con chofer o ayudante asignado
+function objCamiones(mes) {
+  const r = camMesDatos(mes), pct = objPct(r.camHechos, r.camDias);
+  const filas = r.lista.slice(0, 15).map(p => [licEsc(p.nombre), p.salidas, p.hechos, p.pend, objFmtPct(p.pct)]);
+  return {
+    pct, estado: pct === null ? 'nd' : (pct >= OBJ_META.camiones ? 'ok' : 'no'),
+    valor: objFmtPct(pct),
+    sub: r.camHechos + ' salidas con checklist de ' + r.camDias + ' salidas de camiones',
+    detalle: objTabla(['Persona', 'Salidas', 'Con checklist', 'Sin checklist', '%'], filas, 'No hay salidas de camiones en el mes') +
+      (r.lista.length > 15 ? '<div style="font-size:11.5px;color:var(--text3);margin-top:4px">Se muestran las 15 personas con menor cumplimiento.</div>' : '')
+  };
+}
+
+// 4) Reducción de excesos de velocidad: reportes del mes vs. mes anterior
+function objVelocidad(mes) {
+  const prevM = objMesPrev(mes);
+  const tot = m => velocidadData.filter(r => objEnMes(r.fecha, m)).reduce((s, r) => s + velCant(r), 0);
+  const actual = tot(mes), prev = tot(prevM);
+  const sinBase = prev === 0 && camMesDatos(prevM).camDias === 0;
+  let estado, txt;
+  if (actual === 0) { estado = 'ok'; txt = 'Sin excesos de velocidad en el mes'; }
+  else if (sinBase) { estado = 'nd'; txt = 'No hay datos del mes anterior para comparar'; }
+  else if (actual < prev) { estado = 'ok'; txt = Math.round((prev - actual) * 100 / prev) + '% menos que ' + objMesTxt(prevM) + ' (' + prev + ')'; }
+  else if (actual === prev) { estado = 'no'; txt = 'Igual que ' + objMesTxt(prevM) + ' (' + prev + '): no hubo reducción'; }
+  else { estado = 'no'; txt = prev > 0 ? Math.round((actual - prev) * 100 / prev) + '% más que ' + objMesTxt(prevM) + ' (' + prev + ')' : 'Aumentó respecto de ' + objMesTxt(prevM) + ' (0)'; }
+  const filas = velMesDatos(mes).filter(p => p.reportes > 0).map(p => [licEsc(p.nombre), '<b style="color:var(--danger)">' + p.reportes + '</b>', licEsc([...p.camiones].join(', ') || '—'), licEsc(p.fechas.sort().join(', '))]);
+  return {
+    pct: null, estado,
+    valor: String(actual),
+    sub: 'reportes de velocidad en el mes · ' + txt,
+    detalle: objTabla(['Empleado', 'Reportes', 'Camiones', 'Fechas'], filas, 'Sin reportes de velocidad en el mes')
+  };
+}
+
+// 5) Hallazgos críticos (racks, equipos y camiones) detectados en el mes y su resolución
+function objCriticosLista() {
+  const out = [];
+  rackHallazgosData.forEach(h => { if (h.severidad === 'Crítico') out.push({ o: 'Racks', f: licDia(h.fecha), d: 'Pasillo ' + h.pasillo + ' · rack ' + h.rack + (h.items ? ' — ' + h.items : ''), res: h.estado === 'Resuelto' }); });
+  equipoControlesData.forEach(c => {
+    const fl = eqFallas(c).filter(x => x.critico);
+    if (fl.length || c.resultado === 'Fuera de servicio') out.push({ o: 'Equipos', f: licDia(c.fecha), d: (c.equipo || '') + (fl.length ? ' — ' + fl.map(x => x.item).join('; ') : ''), res: c.resolucion === 'Resuelto' });
+  });
+  camControlesData.forEach(c => {
+    const fl = eqFallas(c).filter(x => x.critico);
+    if (fl.length || c.resultado === 'Fuera de servicio') out.push({ o: 'Camiones', f: licDia(c.fecha), d: 'N° ' + (c.numero || '?') + (fl.length ? ' — ' + fl.map(x => x.item).join('; ') : ''), res: c.resolucion === 'Resuelto' });
+  });
+  return out.filter(x => x.f);
+}
+function objCriticos(mes) {
+  const todos = objCriticosLista(), delMes = todos.filter(x => x.f.slice(0, 7) === mes);
+  const resueltos = delMes.filter(x => x.res).length, abiertos = delMes.length - resueltos;
+  const atras = todos.filter(x => x.f.slice(0, 7) < mes && !x.res).length;
+  const filas = delMes.sort((a, b) => a.f.localeCompare(b.f)).map(x => [fmtDate(x.f), licEsc(x.o), licEsc(objCorto(x.d, 140)), x.res ? '<span class="badge badge-green">Resuelto</span>' : '<span class="badge badge-red">Abierto</span>']);
+  return {
+    pct: delMes.length ? objPct(resueltos, delMes.length) : 100,
+    estado: abiertos === 0 ? 'ok' : 'no',
+    valor: delMes.length ? resueltos + ' / ' + delMes.length : '0 críticos',
+    sub: delMes.length ? 'hallazgos críticos del mes resueltos · ' + abiertos + ' abierto(s)' : 'No se registraron hallazgos críticos en el mes',
+    detalle: (atras ? '<div style="font-size:12px;color:var(--warning);font-weight:600;margin-top:6px">⚠️ Además hay ' + atras + ' crítico(s) abierto(s) de meses anteriores.</div>' : '') +
+      objTabla(['Fecha', 'Origen', 'Hallazgo', 'Estado'], filas, 'Sin hallazgos críticos en el mes')
+  };
+}
+
+// 6) Auditorías cruzadas: todas las zonas auditadas al menos una vez en el mes
+function objAudCruz(mes) {
+  const zonas = audZonasAll(), deMes = auditoriasData.filter(a => a.fecha && objEnMes(a.fecha, mes));
+  let aud = 0;
+  const filas = zonas.map(z => {
+    const as = deMes.filter(a => a.zona === z); if (as.length) aud++;
+    const prom = as.length ? Math.round(as.reduce((s, a) => s + audTotal(a), 0) / as.length * 10) / 10 : null;
+    return [licEsc(z), objSiNo(as.length > 0), as.length ? licEsc(as.map(a => fmtDate(a.fecha)).join(', ')) : '—', prom === null ? '—' : audFmt(prom)];
+  });
+  return {
+    pct: objPct(aud, zonas.length), estado: zonas.length ? (aud === zonas.length ? 'ok' : 'no') : 'nd',
+    valor: aud + ' / ' + zonas.length,
+    sub: 'zonas auditadas en el mes · ' + deMes.length + ' auditoría(s) realizadas',
+    detalle: objTabla(['Zona', 'Auditada', 'Fechas', 'Resultado'], filas, 'No hay zonas configuradas')
+  };
+}
+
+// 7) Resultado de las auditorías: promedio del mes (y comparación con el mes anterior)
+function objAudRes(mes) {
+  const prom = m => { const as = auditoriasData.filter(a => a.fecha && objEnMes(a.fecha, m)); return as.length ? { n: as.length, p: Math.round(as.reduce((s, a) => s + audTotal(a), 0) / as.length * 10) / 10, as } : null; };
+  const cur = prom(mes), prev = prom(objMesPrev(mes));
+  if (!cur) return { pct: null, estado: 'nd', valor: '—', sub: 'No hay auditorías cargadas en el mes', detalle: '' };
+  const zonas = [...new Set(cur.as.map(a => a.zona).filter(Boolean))];
+  const filaZ = zonas.map(z => { const as = cur.as.filter(a => a.zona === z); const p = Math.round(as.reduce((s, a) => s + audTotal(a), 0) / as.length * 10) / 10; return [licEsc(z), as.length, '<b style="color:' + audColor(p) + '">' + audFmt(p) + '</b>']; });
+  const filaE = AUD_ETAPAS.map(e => { const p = Math.round(cur.as.reduce((s, a) => s + audStagePct(a, e.k), 0) / cur.as.length * 10) / 10; return [licEsc(e.nombre), audFmt(p)]; });
+  const delta = prev ? Math.round((cur.p - prev.p) * 10) / 10 : null;
+  return {
+    pct: cur.p, estado: cur.p >= OBJ_META.audRes ? 'ok' : 'no',
+    valor: objFmtPct(cur.p),
+    sub: 'promedio de ' + cur.n + ' auditoría(s)' + (prev ? ' · mes anterior: ' + objFmtPct(prev.p) + ' (' + (delta > 0 ? '+' : '') + String(delta).replace('.', ',') + ' pts)' : ' · sin auditorías el mes anterior'),
+    detalle: objTabla(['Zona', 'Auditorías', 'Promedio'], filaZ) + objTabla(['Etapa 5S', 'Promedio'], filaE)
+  };
+}
+
+// 8) Plan anual de capacitación: al menos 1 capacitación realizada por mes (12 al año)
+function objCapac(mes) {
+  const fReal = c => licDia(c.fecha_realizada || c.fecha_programada);
+  const comp = capacitacionesData.filter(c => c.estado === 'Completada' && fReal(c).slice(0, 7) === mes);
+  const prog = capacitacionesData.filter(c => objEnMes(c.fecha_programada, mes));
+  const ids = new Set(), lista = [];
+  [...comp, ...prog].forEach(c => { const k = String(c.__ID__); if (!ids.has(k)) { ids.add(k); lista.push(c); } });
+  const anio = mes.slice(0, 4), porMes = {};
+  capacitacionesData.filter(c => c.estado === 'Completada' && fReal(c).slice(0, 4) === anio).forEach(c => { const m = fReal(c).slice(0, 7); porMes[m] = (porMes[m] || 0) + 1; });
+  const mesesConCap = Object.keys(porMes).length, totalAnio = Object.values(porMes).reduce((s, n) => s + n, 0);
+  const filas = lista.sort((a, b) => String(a.fecha_programada).localeCompare(String(b.fecha_programada))).map(c => {
+    const conv = capConvocados(c).length, asis = capAsisDe(c.__ID__).length;
+    return [licEsc(c.nombre), fmtDate(c.fecha_programada) || '—', fmtDate(c.fecha_realizada) || '—', c.estado === 'Completada' ? '<span class="badge badge-green">Completada</span>' : '<span class="badge badge-gray">' + licEsc(c.estado || 'Pendiente') + '</span>', c.estado === 'Completada' ? asis + (conv ? ' / ' + conv : '') : '—'];
+  });
+  return {
+    pct: comp.length >= 1 ? 100 : 0, estado: comp.length >= 1 ? 'ok' : 'no',
+    valor: comp.length + (comp.length === 1 ? ' realizada' : ' realizadas'),
+    sub: 'mínimo 1 por mes · programadas en el mes: ' + prog.length + ' · en ' + anio + ': ' + totalAnio + ' realizadas en ' + mesesConCap + ' de 12 meses',
+    detalle: objTabla(['Capacitación', 'Programada', 'Realizada', 'Estado', 'Asistentes'], filas, 'No hay capacitaciones programadas ni realizadas en el mes')
+  };
+}
+
+// 9) Cierre de planes de acción (racks, equipos y auditoría cruzada): acumulado hasta el cierre del mes
+function objPlanes(mes) {
+  const ref = objRef(mes);
+  const fuentes = [['Racks', rackPlanData], ['Equipos', equipoPlanData], ['Auditoría cruzada', auditoriasPlanData]];
+  let tot = 0, cer = 0, venc = 0, creadas = 0, cerradasMes = 0;
+  const filas = [], vencidas = [];
+  fuentes.forEach(f => {
+    const u = f[1].filter(p => !p.fecha || licDia(p.fecha) <= ref);
+    const cerr = u.filter(p => p.estado === 'Completada' && (!p.fecha_cierre || licDia(p.fecha_cierre) <= ref));
+    const ab = u.filter(p => cerr.indexOf(p) === -1);
+    const v = ab.filter(p => p.fecha_limite && licDia(p.fecha_limite) < ref);
+    v.forEach(p => vencidas.push({ o: f[0], p }));
+    tot += u.length; cer += cerr.length; venc += v.length;
+    creadas += f[1].filter(p => p.fecha && objEnMes(p.fecha, mes)).length;
+    cerradasMes += f[1].filter(p => p.estado === 'Completada' && p.fecha_cierre && objEnMes(p.fecha_cierre, mes)).length;
+    filas.push([licEsc(f[0]), u.length, cerr.length, ab.length, v.length, objFmtPct(objPct(cerr.length, u.length))]);
+  });
+  const pct = objPct(cer, tot);
+  const filasV = vencidas.sort((a, b) => String(a.p.fecha_limite).localeCompare(String(b.p.fecha_limite))).slice(0, 10)
+    .map(x => [licEsc(x.o), licEsc(objCorto(x.p.accion || x.p.hallazgo || '', 90)), licEsc(x.p.responsable || 'Sin asignar'), fmtDate(x.p.fecha_limite)]);
+  return {
+    pct, estado: pct === null ? 'nd' : (pct >= OBJ_META.planes ? 'ok' : 'no'),
+    valor: objFmtPct(pct),
+    sub: cer + ' de ' + tot + ' planes cerrados · ' + venc + ' vencido(s) · en el mes: ' + creadas + ' creado(s), ' + cerradasMes + ' cerrado(s)',
+    detalle: objTabla(['Origen', 'Planes', 'Cerrados', 'Abiertos', 'Vencidos', '%'], filas) +
+      (filasV.length ? '<div style="font-size:12px;font-weight:600;margin-top:10px">Planes vencidos más antiguos</div>' + objTabla(['Origen', 'Acción', 'Responsable', 'Límite'], filasV) : '')
+  };
+}
+
+const OBJ_CALC = { racks: objRacks, equipos: objEquipos, camiones: objCamiones, velocidad: objVelocidad, criticos: objCriticos, audcruz: objAudCruz, audres: objAudRes, capac: objCapac, planes: objPlanes };
+
+function objCalc(mes) {
+  const futuro = mes > objMesActual();
+  return OBJ_LISTA.map(o => {
+    if (futuro) return Object.assign({}, o, { estado: 'nd', valor: '—', sub: 'Mes futuro: todavía no hay datos', pct: null, detalle: '' });
+    try { return Object.assign({}, o, OBJ_CALC[o.k](mes)); }
+    catch (e) { console.error('Objetivo ' + o.k, e); return Object.assign({}, o, { estado: 'nd', valor: '—', sub: 'No se pudo calcular con los datos cargados', pct: null, detalle: '' }); }
+  });
+}
+
+function objMesMover(n) {
+  const inp = $a('objMes'); if (!inp) return;
+  const p = (inp.value || objMesActual()).split('-').map(Number), d = new Date(p[0], p[1] - 1 + n, 1);
+  inp.value = d.getFullYear() + '-' + licPad(d.getMonth() + 1); renderObjetivos();
+}
+function objIrMes(m) { const inp = $a('objMes'); if (inp) { inp.value = m; renderObjetivos(); } }
+
+function renderObjetivos() {
+  const inp = $a('objMes'); if (!inp) return;
+  if (!inp.value) inp.value = objMesActual();
+  const mes = inp.value, res = objCalc(mes);
+  const ok = res.filter(r => r.estado === 'ok').length, no = res.filter(r => r.estado === 'no').length, nd = res.filter(r => r.estado === 'nd').length;
+  const gral = objPct(ok, ok + no);
+  $a('objStats').innerHTML =
+    sgCard('🎯', ok + ' / ' + res.length, 'Objetivos cumplidos en ' + objMesTxt(mes), ok === res.length ? 'var(--success)' : '') +
+    sgCard('❌', no, 'No cumplen', no ? 'var(--danger)' : '') +
+    sgCard('⚪', nd, 'Sin datos en el mes') +
+    sgCard('📈', gral === null ? '—' : objFmtPct(gral), 'Cumplimiento general', gral === null ? '' : gral >= 90 ? 'var(--success)' : gral >= 70 ? 'var(--warning)' : 'var(--danger)');
+  $a('objNota').innerHTML = mes === objMesActual()
+    ? '<div class="link-box" style="font-family:inherit;border-style:solid">🕒 Mes en curso: los resultados se actualizan con los datos cargados hasta hoy y pueden cambiar hasta fin de mes.</div>' : '';
+  $a('objGrid').innerHTML = res.map(r => {
+    const col = r.estado === 'ok' ? 'var(--success)' : r.estado === 'no' ? 'var(--danger)' : 'var(--text3)';
+    return '<div class="obj-card obj-' + r.estado + '">' +
+      '<div class="obj-top"><span class="obj-ico">' + r.ico + '</span><h4>' + r.t + '</h4>' + objBadge(r.estado) + '</div>' +
+      '<div class="obj-val" style="color:' + col + '">' + r.valor + '</div>' +
+      (r.pct !== null && r.pct !== undefined ? '<div class="obj-bar" style="color:' + col + '"><span style="width:' + Math.max(0, Math.min(100, r.pct)) + '%"></span></div>' : '') +
+      '<div class="obj-meta">🎯 Meta: ' + r.meta + '</div>' +
+      '<div class="obj-sub">' + r.sub + '</div>' +
+      (r.detalle ? '<details><summary>Ver detalle</summary>' + r.detalle + '</details>' : '') +
+      '</div>';
+  }).join('');
+
+  // Registro mensual del año elegido
+  const anio = mes.slice(0, 4), meses = [], cache = {};
+  for (let i = 1; i <= 12; i++) { const m = anio + '-' + licPad(i); meses.push(m); cache[m] = objCalc(m); }
+  const sim = e => e === 'ok' ? '✅' : e === 'no' ? '❌' : '⚪';
+  const hoyM = objMesActual();
+  let h = '<thead><tr><th style="text-align:left">Objetivo (' + anio + ')</th>' + meses.map((m, i) => '<th class="obj-mc' + (m === mes ? ' obj-sel' : '') + '" onclick="objIrMes(\'' + m + '\')" title="' + OBJ_MESES[i] + '">' + OBJ_MESES_C[i] + '</th>').join('') + '</tr></thead><tbody>';
+  OBJ_LISTA.forEach((o, idx) => {
+    h += '<tr><td style="text-align:left">' + o.ico + ' ' + o.t + '</td>' + meses.map(m => {
+      const r = cache[m][idx];
+      return '<td class="obj-mc' + (m === mes ? ' obj-sel' : '') + '" onclick="objIrMes(\'' + m + '\')" title="' + licEsc(r.valor) + '">' + (m > hoyM ? '·' : sim(r.estado)) + '</td>';
+    }).join('') + '</tr>';
+  });
+  h += '<tr class="obj-tot"><td style="text-align:left"><b>Objetivos cumplidos</b></td>' + meses.map(m => {
+    if (m > hoyM) return '<td class="obj-mc">·</td>';
+    const c = cache[m], okm = c.filter(r => r.estado === 'ok').length, evm = c.filter(r => r.estado !== 'nd').length;
+    return '<td class="obj-mc' + (m === mes ? ' obj-sel' : '') + '"><b>' + (evm ? okm + '/' + c.length : '—') + '</b></td>';
+  }).join('') + '</tr></tbody>';
+  $a('objAnual').innerHTML = h;
+}
+
+function objExportCSV() {
+  const mes = ($a('objMes') && $a('objMes').value) || objMesActual(), anio = mes.slice(0, 4), hoyM = objMesActual(), rows = [];
+  for (let i = 1; i <= 12; i++) {
+    const m = anio + '-' + licPad(i); if (m > hoyM) break;
+    objCalc(m).forEach(r => rows.push([m, r.t, r.meta, String(r.valor).replace(/<[^>]+>/g, ''), r.estado === 'ok' ? 'Cumple' : r.estado === 'no' ? 'No cumple' : 'Sin datos', String(r.sub).replace(/<[^>]+>/g, '')]));
+  }
+  sgCSV('objetivos_seguridad_' + anio + '.csv', ['Mes', 'Objetivo', 'Meta', 'Resultado', 'Estado', 'Detalle'], rows);
+}
+
 </script>
 </body>
 </html>
