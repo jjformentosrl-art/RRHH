@@ -17710,7 +17710,8 @@ const GAN_AREAS = {
   deposito:     { nombre: 'Depósito' },
   distribucion: { nombre: 'Distribución' }
 };
-const GAN_COMENTARIO = 'Buenas prácticas logísticas, por su destacado desempeño y compromiso.';
+const GAN_COMENTARIO = 'Por su destacado desempeño y compromiso en Buenas Prácticas Logísticas';
+const GAN_EMPRESA = 'Juan José Formento S.R.L.';
 const GAN_MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const ganDatos = {};
 let ganArea = 'deposito';
@@ -17801,11 +17802,14 @@ function ganRender(ctx, cfg) {
   ctx.strokeStyle = 'rgba(251,191,36,0.35)'; ctx.lineWidth = 2; alRR(ctx, 54, 54, W - 108, H - 108, 24); ctx.stroke();
 
   // cabecera
-  ctx.fillStyle = '#FBBF24'; ctx.font = '800 26px ' + AL_FONT; spacing(5);
-  ctx.fillText('BUENAS PRÁCTICAS LOGÍSTICAS', CX, 138);
+  ctx.fillStyle = '#FFFFFF'; ctx.font = '800 34px ' + AL_FONT; spacing(3);
+  ctx.fillText(GAN_EMPRESA.toUpperCase(), CX, 128);
   spacing(0);
-  ctx.fillStyle = '#9FB3D9'; ctx.font = '600 24px ' + AL_FONT; spacing(4);
-  ctx.fillText('ÁREA DE ' + cfg.area.toUpperCase(), CX, 178);
+  ctx.fillStyle = '#FBBF24'; ctx.font = '800 24px ' + AL_FONT; spacing(4);
+  ctx.fillText('BUENAS PRÁCTICAS LOGÍSTICAS', CX, 168);
+  spacing(0);
+  ctx.fillStyle = '#9FB3D9'; ctx.font = '600 22px ' + AL_FONT; spacing(4);
+  ctx.fillText('ÁREA DE ' + cfg.area.toUpperCase(), CX, 204);
   spacing(0);
 
   // trofeo
@@ -17867,7 +17871,9 @@ function ganRender(ctx, cfg) {
   ctx.fillText('¡FELICITACIONES!', CX, 1198);
   spacing(0);
   ctx.fillStyle = '#9FB3D9'; ctx.font = '500 22px ' + AL_FONT;
-  ctx.fillText('Gracias por ser un ejemplo para todo el equipo', CX, 1244);
+  ctx.fillText('Gracias por ser un ejemplo para todo el equipo', CX, 1240);
+  ctx.fillStyle = '#FFFFFF'; ctx.font = '700 24px ' + AL_FONT;
+  ctx.fillText(GAN_EMPRESA, CX, 1282);
   return H;
 }
 async function ganGenerar() {
