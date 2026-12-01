@@ -3490,6 +3490,36 @@
   </div>
 </div>
 
+<!-- GANADOR DEL MES: EDITAR DATOS ANTES DE GENERAR LA IMAGEN -->
+<div class="modal-overlay" id="ganadorModal">
+  <div class="modal" style="width:520px">
+    <div class="modal-header">
+      <span class="modal-title" id="ganTitulo">🏆 Ganador Premio BPL</span>
+      <button class="modal-close" onclick="ganCerrar()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="link-box" style="font-family:inherit;margin-bottom:14px">Revisá los datos antes de crear la imagen. Podés elegir a otra persona o escribir el nombre a mano.</div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <label style="font-size:12px;font-weight:600;color:var(--text2)">Nombre del ganador
+          <input type="text" id="ganNombre" list="ganNombresList" autocomplete="off" oninput="ganNombreEditado=true" placeholder="Elegí de la lista o escribí un nombre" style="width:100%;margin-top:4px;padding:9px 10px;border:1px solid var(--border-strong);border-radius:8px;font:inherit;font-size:14px">
+          <datalist id="ganNombresList"></datalist>
+        </label>
+        <div style="font-size:11px;color:var(--text3);margin-top:-6px">Tip: si querés ver toda la lista, borrá el nombre y hacé clic en el campo.</div>
+        <label style="font-size:12px;font-weight:600;color:var(--text2)">Período (mes con datos cargados)
+          <select id="ganPeriodo" onchange="ganCambioPeriodo()" style="width:100%;margin-top:4px;padding:9px 10px;border:1px solid var(--border-strong);border-radius:8px;font:inherit;font-size:14px;background:var(--surface)"></select>
+        </label>
+        <label style="font-size:12px;font-weight:600;color:var(--text2)">Comentario en la imagen
+          <textarea id="ganComentario" rows="3" style="width:100%;margin-top:4px;padding:9px 10px;border:1px solid var(--border-strong);border-radius:8px;font:inherit;font-size:14px;resize:vertical"></textarea>
+        </label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="ganCerrar()">Cancelar</button>
+      <button class="btn btn-primary" onclick="ganGenerar()">🖼️ Generar imagen</button>
+    </div>
+  </div>
+</div>
+
 <!-- ALERTA INCIDENTE / ACCIDENTE: VISTA PREVIA DE LA IMAGEN -->
 <div class="modal-overlay" id="alertaPreviewModal">
   <div class="modal" style="width:620px">
@@ -7863,6 +7893,7 @@ function renderRanking() {
 
   const maxScore = ranked[0].score;
   const periodo = filtMes ? formatMes(filtMes) : 'General';
+  ganGuardar('deposito', ranked, filtMes);
   const totalLect = (parseFloat(ranked[0].lect_ok)||0) + (parseFloat(ranked[0].lect_fail)||0);
   const prec = totalLect > 0 ? Math.round((parseFloat(ranked[0].lect_ok)||0) / totalLect * 100) : 0;
 
@@ -7872,6 +7903,7 @@ function renderRanking() {
       <div class="winner-info">
         <h3>🥇 ${ranked[0].empleado}</h3>
         <p>Mejor empleado del período: <strong>${periodo}</strong> · ${ranked[0].pedidos} pedidos · ${prec}% precisión lecturas · ${ranked[0].errores} errores · ${ranked[0].reclamos||0} reclamos</p>
+        <button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="ganAbrir('deposito')">📲 Generar imagen para WhatsApp</button>
       </div>
       <div class="winner-score">
         <div class="big">${ranked[0].score}</div>
@@ -9358,6 +9390,7 @@ function renderDistRanking() {
 
   const maxScore = ranked[0].score;
   const periodo  = filtMes ? formatMes(filtMes) : 'General';
+  ganGuardar('distribucion', ranked, filtMes);
 
   let html = `
     <div class="winner-banner">
@@ -9365,6 +9398,7 @@ function renderDistRanking() {
       <div class="winner-info">
         <h3>🥇 ${ranked[0].empleado}</h3>
         <p>Mejor chofer del período: <strong>${periodo}</strong> · ${ranked[0].cant_viajes} viajes · ${ranked[0].clientes} clientes · ${ranked[0].excesos_vel} excesos de velocidad</p>
+        <button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="ganAbrir('distribucion')">📲 Generar imagen para WhatsApp</button>
       </div>
       <div class="winner-score">
         <div class="big">${ranked[0].score}</div>
@@ -17667,6 +17701,188 @@ async function mtGenerarImagen() {
   };
   const cv = await alListaCanvas(cfg);
   alPreviewCanvas(cv, 'alerta_aceite_filtros_' + licHoyISO() + '.png');
+}
+
+// ═══════════════════════════════════════════════════
+// IMAGEN DEL GANADOR DEL MES (PREMIO BPL) PARA WHATSAPP
+// ═══════════════════════════════════════════════════
+const GAN_AREAS = {
+  deposito:     { nombre: 'Depósito' },
+  distribucion: { nombre: 'Distribución' }
+};
+const GAN_COMENTARIO = 'Buenas prácticas logísticas, por su destacado desempeño y compromiso.';
+const GAN_MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const ganDatos = {};
+let ganArea = 'deposito';
+
+function ganMesLargo(ym) {
+  if (!ym) return '';
+  const [y, m] = String(ym).split('-');
+  const n = parseInt(m, 10);
+  return (GAN_MESES[n - 1] || m) + ' ' + y;
+}
+function ganGuardar(area, ranked, mes) {
+  ganDatos[area] = { nombre: ranked[0] ? ranked[0].empleado : '', mes: mes || '', nombres: ranked.map(r => r.empleado) };
+}
+let ganNombreEditado = false;
+function ganFuente(area) { return area === 'deposito' ? (typeof depositoData !== 'undefined' ? depositoData : []) : (typeof distribucionData !== 'undefined' ? distribucionData : []); }
+// Ranking de un mes (o general si ym = ''): misma lógica que la pestaña Ranking del Mes
+function ganRankingDe(area, ym) {
+  const fuente = ganFuente(area);
+  const data = ym ? fuente.filter(d => (d.fecha || '').startsWith(ym)) : fuente;
+  const byEmp = {};
+  data.forEach(d => { (byEmp[d.empleado] = byEmp[d.empleado] || []).push(d); });
+  const campos = area === 'deposito'
+    ? { sum: ['pedidos', 'lect_ok', 'lect_fail', 'errores', 'items', 'reclamos'], avg: ['tpedido', 'consolidados', 'tpickeo'] }
+    : { sum: ['excesos_vel', 'errores_caja', 'nc_no_realizadas', 'kg_transportados', 'km_recorridos', 'cant_viajes', 'clientes', 'bultos'], avg: ['checklist_pct'] };
+  const agg = Object.entries(byEmp).map(([emp, rows]) => {
+    const o = { empleado: emp, registros: rows.length };
+    campos.sum.forEach(k => o[k] = rows.reduce((t, r) => t + (parseFloat(r[k]) || 0), 0));
+    campos.avg.forEach(k => o[k] = rows.reduce((t, r) => t + (parseFloat(r[k]) || 0), 0) / rows.length);
+    return o;
+  });
+  return agg.map(d => ({ ...d, score: area === 'deposito' ? calcScore(d, agg) : calcDistScore(d, agg) })).sort((a, b) => b.score - a.score);
+}
+function ganCambioPeriodo() {
+  const ym = document.getElementById('ganPeriodo').value;
+  const r = ganRankingDe(ganArea, ym);
+  // al cambiar de mes se sugiere el ganador de ese mes, salvo que ya hayas escrito otro nombre a mano
+  if (!ganNombreEditado) document.getElementById('ganNombre').value = r[0] ? r[0].empleado : '';
+  ganLlenarNombres(r.map(x => x.empleado));
+}
+function ganLlenarNombres(delRanking) {
+  const sinTildes = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const palabra = ganArea === 'deposito' ? 'DEPOSITO' : 'DISTRIBUCION';
+  const delSector = (typeof employees !== 'undefined' && Array.isArray(employees)) ? employees.filter(e => e && e.nombre && sinTildes(e.sector).includes(palabra)).map(e => e.nombre) : [];
+  const todos = [...new Set([...(delRanking || []), ...delSector])].sort((a, b) => a.localeCompare(b));
+  document.getElementById('ganNombresList').innerHTML = todos.map(n => '<option value="' + String(n).replace(/"/g, '&quot;') + '"></option>').join('');
+}
+function ganAbrir(area) {
+  const d = ganDatos[area]; if (!d) return;
+  ganArea = area; ganNombreEditado = false;
+  document.getElementById('ganTitulo').textContent = '🏆 Ganador Premio BPL · ' + GAN_AREAS[area].nombre;
+  const meses = [...new Set(ganFuente(area).map(x => (x.fecha || '').substring(0, 7)).filter(Boolean))].sort().reverse();
+  const sel = document.getElementById('ganPeriodo');
+  sel.innerHTML = meses.map(m => '<option value="' + m + '">' + ganMesLargo(m) + '</option>').join('') + '<option value="">General (todos los meses)</option>';
+  sel.value = (d.mes && meses.includes(d.mes)) ? d.mes : (d.mes === '' ? '' : (meses[0] || ''));
+  document.getElementById('ganNombre').value = d.nombre || '';
+  document.getElementById('ganComentario').value = GAN_COMENTARIO;
+  ganLlenarNombres(d.nombres);
+  if (d.mes !== sel.value) ganCambioPeriodo();   // si el mes del ranking no estaba en la lista, usa el ganador del mes elegido
+  document.getElementById('ganadorModal').classList.add('open');
+  setTimeout(() => { try { document.getElementById('ganNombre').focus(); document.getElementById('ganNombre').select(); } catch (e) {} }, 60);
+}
+function ganCerrar() { document.getElementById('ganadorModal').classList.remove('open'); }
+
+function ganRender(ctx, cfg) {
+  const W = 1080, H = 1350, CX = W / 2;
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
+  const spacing = (px) => { try { ctx.letterSpacing = px + 'px'; } catch (e) {} };
+
+  // fondo
+  let g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0B1B3F'); g.addColorStop(0.55, '#10285A'); g.addColorStop(1, '#0A1633');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // resplandor dorado detrás del trofeo
+  g = ctx.createRadialGradient(CX, 380, 20, CX, 380, 460);
+  g.addColorStop(0, 'rgba(251,191,36,0.38)'); g.addColorStop(1, 'rgba(251,191,36,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 900);
+  // confeti (posiciones fijas para que la imagen sea siempre igual)
+  const cols = ['#FBBF24', '#F59E0B', '#60A5FA', '#FFFFFF', '#34D399'];
+  for (let i = 0; i < 46; i++) {
+    const x = (i * 197 + 61) % W, y = (i * 113 + 37) % 620;
+    if (Math.abs(x - CX) < 150 && y > 250 && y < 520) continue;
+    ctx.save(); ctx.translate(x, y); ctx.rotate((i * 37 % 90) * Math.PI / 180);
+    ctx.globalAlpha = 0.55; ctx.fillStyle = cols[i % cols.length];
+    ctx.fillRect(-7, -3, 14, 6); ctx.restore();
+  }
+  // marco dorado
+  ctx.strokeStyle = '#FBBF24'; ctx.lineWidth = 6; alRR(ctx, 36, 36, W - 72, H - 72, 34); ctx.stroke();
+  ctx.strokeStyle = 'rgba(251,191,36,0.35)'; ctx.lineWidth = 2; alRR(ctx, 54, 54, W - 108, H - 108, 24); ctx.stroke();
+
+  // cabecera
+  ctx.fillStyle = '#FBBF24'; ctx.font = '800 26px ' + AL_FONT; spacing(5);
+  ctx.fillText('BUENAS PRÁCTICAS LOGÍSTICAS', CX, 138);
+  spacing(0);
+  ctx.fillStyle = '#9FB3D9'; ctx.font = '600 24px ' + AL_FONT; spacing(4);
+  ctx.fillText('ÁREA DE ' + cfg.area.toUpperCase(), CX, 178);
+  spacing(0);
+
+  // trofeo
+  ctx.font = '220px ' + AL_FONT; ctx.fillStyle = '#FBBF24';
+  ctx.fillText('🏆', CX, 452);
+
+  // título
+  ctx.fillStyle = '#FFFFFF'; ctx.font = '900 70px ' + AL_FONT; spacing(2);
+  ctx.fillText('GANADOR PREMIO BPL', CX, 580);
+  spacing(0);
+
+  // período
+  const per = (cfg.periodo || '').toUpperCase();
+  if (per) {
+    ctx.font = '800 32px ' + AL_FONT; spacing(3);
+    const pw = ctx.measureText(per).width + 72, ph = 56, py = 612;
+    ctx.fillStyle = '#FBBF24'; alRR(ctx, CX - pw / 2, py, pw, ph, ph / 2); ctx.fill();
+    ctx.fillStyle = '#0B1B3F'; ctx.fillText(per, CX, py + 39);
+    spacing(0);
+  }
+
+  // nombre (se achica hasta entrar en 1 o 2 líneas)
+  const maxW = 880;
+  const nombre = (cfg.nombre || '').trim().toUpperCase();
+  let fs = 104, lines = [nombre];
+  for (; fs >= 46; fs -= 4) {
+    ctx.font = '900 ' + fs + 'px ' + AL_FONT;
+    lines = alWrap(ctx, nombre, maxW);
+    if (lines.length === 1 && ctx.measureText(lines[0]).width <= maxW) break;
+    if (lines.length === 2 && fs <= 76 && lines.every(l => ctx.measureText(l).width <= maxW)) break;
+  }
+  ctx.font = '900 ' + fs + 'px ' + AL_FONT;
+  const lh = Math.round(fs * 1.12);
+  // comentario
+  ctx.font = 'italic 500 38px ' + AL_FONT;
+  const com = alWrap(ctx, (cfg.comentario || '').trim(), 800).slice(0, 5);
+  const clh = 52;
+
+  const blockH = lines.length * lh + (com.length ? 54 + com.length * clh : 0);
+  let y = 700 + Math.max(0, (400 - blockH) / 2) + fs * 0.9;
+
+  ctx.font = '900 ' + fs + 'px ' + AL_FONT; ctx.fillStyle = '#FFFFFF';
+  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
+  lines.forEach((l, i) => ctx.fillText(l, CX, y + i * lh));
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  y += (lines.length - 1) * lh;
+
+  if (com.length) {
+    y += 46;
+    ctx.strokeStyle = '#FBBF24'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(CX - 90, y); ctx.lineTo(CX + 90, y); ctx.stroke();
+    y += 58;
+    ctx.font = 'italic 500 38px ' + AL_FONT; ctx.fillStyle = '#DCE6F8';
+    com.forEach((l, i) => ctx.fillText(l, CX, y + i * clh));
+  }
+
+  // pie
+  ctx.fillStyle = '#FBBF24'; ctx.font = '800 54px ' + AL_FONT; spacing(2);
+  ctx.fillText('¡FELICITACIONES!', CX, 1198);
+  spacing(0);
+  ctx.fillStyle = '#9FB3D9'; ctx.font = '500 22px ' + AL_FONT;
+  ctx.fillText('Gracias por ser un ejemplo para todo el equipo', CX, 1244);
+  return H;
+}
+async function ganGenerar() {
+  const nombre = (document.getElementById('ganNombre').value || '').trim();
+  if (!nombre) { showToast('Elegí o escribí el nombre del ganador', 'error'); document.getElementById('ganNombre').focus(); return; }
+  const cfg = {
+    area: GAN_AREAS[ganArea].nombre,
+    nombre,
+    periodo: (() => { const el = document.getElementById('ganPeriodo'); return el.value ? el.options[el.selectedIndex].text : 'General'; })(),
+    comentario: document.getElementById('ganComentario').value
+  };
+  const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350;
+  ganRender(cv.getContext('2d'), cfg);
+  const slug = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  await alPreviewCanvas(cv, 'ganador_bpl_' + ganArea + '_' + slug + '.png');
 }
 </script>
 </body>
