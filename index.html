@@ -8412,14 +8412,9 @@ function renderConductaIndices() {
   const diasBaja = conBaja.reduce((t, c) => t + (parseInt(c.dias_baja) || 0), 0);
   const bajaSinDias = conBaja.filter(c => !(parseInt(c.dias_baja) > 0)).length;
   const inc = enPeriodo.filter(c => c.tipo === 'Incidente').length;
-  // Horas-hombre: solo de los meses del período en los que hubo accidentes o incidentes registrados.
-  // Si se filtró un mes puntual (mes + año), se respeta ese mes aunque no tenga sucesos.
-  const mesFiltro = document.getElementById('conductaMes')?.value || '';
-  const anioFiltro = document.getElementById('conductaAnio')?.value || '';
-  const mesesConSucesos = new Set(enPeriodo
-    .filter(c => c.tipo === 'Accidente' || c.tipo === 'Incidente')
-    .map(c => parseInt(String(c.fecha || '').slice(0, 4)) + '-' + parseInt(String(c.fecha || '').slice(5, 7))));
-  const mesesCalc = (mesFiltro && anioFiltro) ? meses : meses.filter(([y, m]) => mesesConSucesos.has(y + '-' + m));
+  // Horas-hombre: se suman las de TODOS los meses del período (hayan tenido o no accidentes/incidentes).
+  // Las horas expuestas al riesgo cuentan igual en un mes sin sucesos; excluirlas inflaría el índice.
+  const mesesCalc = meses;
   let hht = 0, estimados = 0;
   mesesCalc.forEach(([y, m]) => { const r = hhtMes(y, m); hht += r.horas; if (!r.real) estimados++; });
   const MESES = ['', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -8449,7 +8444,7 @@ function renderConductaIndices() {
       </div>
       <div style="font-size:12px;color:var(--text-muted,#6b7280);margin-top:10px;line-height:1.5">
         Horas-hombre trabajadas del período: <strong>${Math.round(hht).toLocaleString('es-AR')} hs</strong>${estimados ? ` <span class="badge badge-yellow">${estimados === mesesCalc.length ? 'estimadas' : estimados + ' de ' + mesesCalc.length + ' meses estimados'}</span>` : ' <span class="badge badge-green">cargadas</span>'}
-        <br>Solo se cuentan los meses con accidentes o incidentes registrados (${mesesCalc.length} ${mesesCalc.length === 1 ? 'mes' : 'meses'}).
+        <br>Se suman las horas de todos los meses del período (${mesesCalc.length} ${mesesCalc.length === 1 ? 'mes' : 'meses'}), con o sin sucesos.
         · Fórmula: IF = (cantidad × 1.000.000) ÷ horas-hombre trabajadas.
         ${accSinDato ? `<br><span style="color:#B45309">⚠️ ${accSinDato} accidente${accSinDato !== 1 ? 's' : ''} sin dato de baja laboral: editalo${accSinDato !== 1 ? 's' : ''} con ✏️ para que cuente${accSinDato !== 1 ? 'n' : ''} en el índice.</span>` : ''}
         ${bajaSinDias ? `<br><span style="color:#B45309">⚠️ ${bajaSinDias} accidente${bajaSinDias !== 1 ? 's' : ''} con baja sin días cargados: editalo${bajaSinDias !== 1 ? 's' : ''} con ✏️ para que sumen en los días de baja.</span>` : ''}
