@@ -7038,6 +7038,15 @@ function tipoConductaBadge(tipo) {
 
 function filterConducta() { renderConducta(); }
 
+// Interpreta "YYYY-MM-DD" como fecha LOCAL (new Date("2026-12-01") la toma como UTC y en Argentina cae el 30/11)
+function fechaLocal(s) {
+  if (typeof s === 'string') {
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  }
+  return new Date(s);
+}
+
 // ─── RECLAMOS CLIENTES ──────────────────────────────
 const MOTIVO_META = {
   'Faltante':                { icon:'📉', cls:'badge-yellow' },
@@ -7055,7 +7064,7 @@ function populateReclamosAnios() {
   if (!sel) return;
   const anios = [...new Set(reclamosData.map(r => {
     if (!r.fecha) return null;
-    const d = new Date(r.fecha); return isNaN(d) ? null : d.getFullYear();
+    const d = fechaLocal(r.fecha); return isNaN(d) ? null : d.getFullYear();
   }).filter(Boolean))].sort((a,b)=>b-a);
   const cur = sel.value;
   sel.innerHTML = '<option value="">Año</option>' + anios.map(a=>`<option value="${a}">${a}</option>`).join('');
@@ -7073,7 +7082,7 @@ function getReclamosFiltered() {
     if (q && ![r.empleado,r.motivo,r.observaciones].some(v=>(v||'').toLowerCase().includes(q))) return false;
     if (motivo && r.motivo !== motivo) return false;
     if (mes || anio) {
-      const d = new Date(r.fecha);
+      const d = fechaLocal(r.fecha);
       if (isNaN(d)) return false;
       if (mes  && String(d.getMonth()+1) !== mes)  return false;
       if (anio && String(d.getFullYear())!== anio) return false;
@@ -7368,7 +7377,7 @@ function populateReclamosAnalisisAnios() {
   if (!sel) return;
   const anios = [...new Set(reclamosData.map(r => {
     if (!r.fecha) return null;
-    const d = new Date(r.fecha); return isNaN(d) ? null : d.getFullYear();
+    const d = fechaLocal(r.fecha); return isNaN(d) ? null : d.getFullYear();
   }).filter(Boolean))];
   const curYear = new Date().getFullYear();
   if (!anios.includes(curYear)) anios.push(curYear);
@@ -7390,7 +7399,7 @@ function renderReclamosAnalisis() {
   const periodo = []; // reclamos del período elegido (año completo o un mes del año)
 
   reclamosData.forEach(r => {
-    const d = new Date(r.fecha);
+    const d = fechaLocal(r.fecha);
     if (isNaN(d)) return;
     const y = d.getFullYear();
     if (y === year) {
@@ -7419,7 +7428,7 @@ function renderReclamosAnalisis() {
   let prevMonthCount;
   if (curMonthIdx === 0) {
     prevMonthCount = reclamosData.filter(r => {
-      const d = new Date(r.fecha);
+      const d = fechaLocal(r.fecha);
       return !isNaN(d) && d.getFullYear() === year - 1 && d.getMonth() === 11;
     }).length;
   } else {
