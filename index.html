@@ -5112,7 +5112,7 @@ function handleRequest(e) {
 }
 
 // ═══ VISITAS A CLIENTES (Traccar Client) ═══
-var VIS_CFG = { MIN_VISITA_MIN: 5, MIN_PARADA_MIN: 2, RADIO_PARADA_M: 30, UNIR_SI_VUELVE_MIN: 3, HUECO_MAX_MIN: 10, PRECISION_MAX_M: 60, REVISAR_SI_MAS_DE_MIN: 30, RETENER_DIAS: 45 };
+var VIS_CFG = { MIN_VISITA_MIN: 5, MIN_PARADA_MIN: 2, RADIO_PARADA_M: 30, UNIR_SI_VUELVE_MIN: 3, HUECO_MAX_MIN: 10, PRECISION_MAX_M: 60, REVISAR_SI_MAS_DE_MIN: 30, RETENER_DIAS: 45, RETENER_SB_DIAS: 180 };
 var VIS_POS_H = ['id','t_ms','lat','lon','velocidad','precision','bateria'];
 var VIS_CLI_H = ['id','zona','nombre','lat','lon','radio'];
 var VIS_VIS_H = ['fecha','dispositivo','chofer','zona','cliente_id','cliente','tipo','llegada','salida','minutos','cerca_de','revisar'];
@@ -5197,6 +5197,9 @@ function visRecibir(e) {
   if (e.parameter.k !== visToken()) return out('forbidden');
   var r = visParsear(e);
   if (!r || !r.id || isNaN(r.t) || isNaN(r.lat) || isNaN(r.lon)) return out('bad request');
+  if (visSbOn()) {
+    try { visSbInsert([{ id: r.id, t_ms: r.t, lat: r.lat, lon: r.lon, velocidad: visNum(r.speed), precision_m: visNum(r.acc), bateria: visNum(r.batt) }]); return out('OK'); } catch (err) {}
+  }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try { visHoja('VIS_POSICIONES', VIS_POS_H).appendRow([r.id, r.t, r.lat, r.lon, r.speed, r.acc, r.batt]); }
@@ -5272,7 +5275,7 @@ function visProcesar(fecha) {
   var cams = sheetToJson(sgSheet('CAMIONES_LISTA', CAM_LISTA_HEADERS));
   var t0 = Utilities.parseDate(fecha, tz, 'yyyy-MM-dd').getTime(), t1 = t0 + 864e5;
   var por = {};
-  visHoja('VIS_POSICIONES', VIS_POS_H).getDataRange().getValues().slice(1).forEach(function (r) {
+  visPosDia(t0, t1).forEach(function (r) {
     var t = +r[1];
     if (isNaN(t) || t < t0 || t >= t1) return;
     if (r[5] !== '' && r[5] !== undefined && +r[5] > VIS_CFG.PRECISION_MAX_M) return;
@@ -5297,7 +5300,7 @@ function visProcesar(fecha) {
   if (fecha === Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd')) visLimpiar();
   return { ok: true, visitas: fV.length, choferes: fR.length };
 }
-function visLimpiar() {
+function visLimpiarHoja() {
   var sh = visHoja('VIS_POSICIONES', VIS_POS_H);
   if (sh.getLastRow() < 2) return;
   var corte = Date.now() - VIS_CFG.RETENER_DIAS * 864e5;
@@ -5319,7 +5322,62 @@ function getVisitas(data) {
   cl.forEach(function (r) { if (r[1] && zonas.indexOf(String(r[1])) < 0) zonas.push(String(r[1])); });
   return { visitas: visFilas('VIS_VISITAS', VIS_VIS_H, desde, hasta), resumen: visFilas('VIS_RESUMEN', VIS_RES_H, desde, hasta), zonas: zonas.sort(), nClientes: cl.length };
 }
-function getVisitasConfig() { return { token: visToken() }; }
+// ── Base externa de posiciones (Supabase). Si no está configurada, se usa la hoja VIS_POSICIONES ──
+function visConfigurarSupabase() {
+  // Pegá tus datos, ejecutá esta función UNA vez desde el editor y después borrá la clave de acá.
+  var URL_PROYECTO = 'https://TU-PROYECTO.supabase.co', CLAVE_SERVICE_ROLE = 'PEGAR_CLAVE_AQUI';
+  PropertiesService.getScriptProperties().setProperties({ SB_URL: URL_PROYECTO, SB_KEY: CLAVE_SERVICE_ROLE });
+}
+function visSbOn() { var p = PropertiesService.getScriptProperties(); return !!(p.getProperty('SB_URL') && p.getProperty('SB_KEY')); }
+function visNum(x) { x = parseFloat(x); return isNaN(x) ? null : x; }
+function visSb(method, path, payload, extra) {
+  var p = PropertiesService.getScriptProperties();
+  var h = { apikey: p.getProperty('SB_KEY') };
+  if (p.getProperty('SB_KEY').indexOf('sb_') !== 0) h.Authorization = 'Bearer ' + p.getProperty('SB_KEY');
+  for (var k in (extra || {})) h[k] = extra[k];
+  var opt = { method: method, headers: h, muteHttpExceptions: true, contentType: 'application/json' };
+  if (payload) opt.payload = JSON.stringify(payload);
+  var r = UrlFetchApp.fetch(p.getProperty('SB_URL') + '/rest/v1/' + path, opt), c = r.getResponseCode();
+  if (c >= 300) throw new Error('Supabase ' + c + ': ' + r.getContentText().substring(0, 200));
+  var t = r.getContentText();
+  return t ? JSON.parse(t) : [];
+}
+function visSbInsert(rows) {
+  visSb('post', 'vis_posiciones?on_conflict=id,t_ms', rows, { Prefer: 'resolution=ignore-duplicates,return=minimal' });
+}
+function visSbLeer(t0, t1) {
+  var out = [], off = 0;
+  while (true) {
+    var pg = visSb('get', 'vis_posiciones?select=id,t_ms,lat,lon,precision_m&t_ms=gte.' + t0 + '&t_ms=lt.' + t1 + '&order=t_ms.asc&limit=1000&offset=' + off);
+    out = out.concat(pg);
+    if (pg.length < 1000) break;
+    off += 1000;
+  }
+  return out;
+}
+function visPosDia(t0, t1) {
+  var rows = visHoja('VIS_POSICIONES', VIS_POS_H).getDataRange().getValues().slice(1);
+  if (visSbOn()) rows = rows.concat(visSbLeer(t0, t1).map(function (x) { return [x.id, x.t_ms, x.lat, x.lon, '', x.precision_m == null ? '' : x.precision_m]; }));
+  return rows;
+}
+function visLimpiar() {
+  visLimpiarHoja();
+  if (visSbOn()) visSb('delete', 'vis_posiciones?t_ms=lt.' + (Date.now() - VIS_CFG.RETENER_SB_DIAS * 864e5), null, { Prefer: 'return=minimal' });
+}
+// Pasa a la base externa las posiciones que ya estaban en la hoja y vacía la hoja. Ejecutar una vez.
+function visMigrarPosiciones() {
+  if (!visSbOn()) throw new Error('Primero ejecutá visConfigurarSupabase');
+  var sh = visHoja('VIS_POSICIONES', VIS_POS_H);
+  if (sh.getLastRow() < 2) return 'Nada para migrar';
+  var v = sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues();
+  for (var i = 0; i < v.length; i += 500) {
+    visSbInsert(v.slice(i, i + 500).map(function (r) { return { id: String(r[0]), t_ms: +r[1], lat: +r[2], lon: +r[3], velocidad: visNum(r[4]), precision_m: visNum(r[5]), bateria: visNum(r[6]) }; }));
+  }
+  sh.deleteRows(2, v.length);
+  return 'Migradas ' + v.length;
+}
+
+function getVisitasConfig() { return { token: visToken(), sb: visSbOn() }; }
 function importarClientesVisitas(data) {
   var lista = (data && data.clientes) || [];
   if (!lista.length) return { error: 'Sin clientes' };
@@ -18556,6 +18614,7 @@ async function visConfig() {
     + '<div style="margin:8px 0">• <b>URL del servidor:</b> <input type="text" readonly style="width:100%;font-size:12px" value="' + licEsc(API_URL + '?k=' + r.token) + '" onclick="this.select()"></div>'
     + '<div>• <b>Identificador del dispositivo:</b> el DNI del chofer, solo números (así se cruza con la asignación del día).</div>'
     + '<div>• <b>Frecuencia:</b> 30 a 60 segundos, con el servicio activado. La zona se toma del “pueblo” cargado en Checklist Camiones → Asignación.</div>'
+    + '<div>• <b>Base de posiciones:</b> ' + (r.sb ? 'externa (Supabase) ✓' : 'hoja del Sheet (sin base externa configurada)') + '</div>'
     + '<div style="margin-top:10px"><button class="btn btn-secondary" onclick="visCargarClientes()">⬆️ Cargar clientes (' + VIS_CLIENTES_SEED.length + ')</button> <span style="font-size:12px;color:var(--text2)">Reemplaza la lista de clientes guardada.</span></div>';
 }
 async function visCargarClientes() {
