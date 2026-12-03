@@ -2531,12 +2531,12 @@
         <div class="link-box" id="visStats" style="font-family:inherit"></div>
         <h4 style="margin:12px 0 6px">Resumen por chofer (minutos)</h4>
         <div class="table-wrap"><table>
-          <thead><tr><th>Chofer</th><th>Camión</th><th>Zona</th><th>Salida</th><th>Regreso</th><th>Total jornada</th><th>En clientes</th><th>Otras paradas</th><th>En traslado</th><th>Visitas</th><th>Prom./visita</th></tr></thead>
+          <thead><tr><th>Celular de</th><th>Zona</th><th>Salida</th><th>Regreso</th><th>Total jornada</th><th>En clientes</th><th>Otras paradas</th><th>En traslado</th><th>Visitas</th><th>Prom./visita</th></tr></thead>
           <tbody id="visResTbody"></tbody>
         </table></div>
         <h4 style="margin:12px 0 6px">Visitas detectadas</h4>
         <div class="table-wrap"><table>
-          <thead><tr><th>Chofer</th><th>Llegada – Salida</th><th>Min</th><th>Cliente</th><th>Zona</th><th>Tipo</th><th>Revisar</th></tr></thead>
+          <thead><tr><th>Celular de</th><th>Llegada – Salida</th><th>Min</th><th>Cliente</th><th>Zona</th><th>Tipo</th><th>Revisar</th></tr></thead>
           <tbody id="visTbody"></tbody>
         </table></div>
       </div>
@@ -5243,6 +5243,11 @@ function visZonasDe(pueblo, zonas) {
   });
   return out.length ? out : null;
 }
+function visZonasDia(vis) {
+  var c = {}, max = 0;
+  vis.forEach(function (v) { if (v.cliente) { c[v.cliente.zona] = (c[v.cliente.zona] || 0) + 1; max = Math.max(max, c[v.cliente.zona]); } });
+  return Object.keys(c).filter(function (z) { return c[z] >= 2 || c[z] === max; }).sort(function (a, b) { return c[b] - c[a]; }).join(' / ');
+}
 function visQuien(id, emps, asig, cams) {
   var d = String(id).replace(/[^0-9]/g, ''), nombre = '';
   emps.forEach(function (e) { if (d && String(e.dni).replace(/[^0-9]/g, '') === d) nombre = e.nombre; });
@@ -5286,14 +5291,14 @@ function visProcesar(fecha) {
   var fV = [], fR = [];
   Object.keys(por).forEach(function (id) {
     var pts = por[id].sort(function (a, b) { return a.t - b.t; }).filter(function (p, i, a) { return !i || p.t !== a[i - 1].t; });
-    var q = visQuien(id, emps, asig, cams), zs = visZonasDe(q.pueblo, zonas);
+    var q = visQuien(id, emps, [], cams), zs = null;
     var cl = zs ? clientes.filter(function (c) { return zs.indexOf(c.zona) >= 0; }) : clientes;
     var vis = visDetectar(pts, cl, VIS_CFG);
     vis.forEach(function (v) {
       fV.push([fecha, id, q.chofer, v.cliente ? v.cliente.zona : '', v.cliente ? v.cliente.id : '', v.cliente ? v.cliente.nombre : '(sin cliente)', v.tipo, hm(v.ini), hm(v.fin), v.min, v.otros.join(' | '), v.revisar]);
     });
     var r = visResumenDia(pts, vis, dep);
-    if (r) fR.push([fecha, id, q.chofer, q.camion, zs ? zs.join(' / ') : (q.pueblo ? q.pueblo + ' (sin zona)' : ''), hm(r.salida), hm(r.regreso), r.total, r.cli, r.otras, r.traslado, r.n, r.prom]);
+    if (r) fR.push([fecha, id, q.chofer, q.camion, visZonasDia(vis), hm(r.salida), hm(r.regreso), r.total, r.cli, r.otras, r.traslado, r.n, r.prom]);
   });
   visReemplazar('VIS_VISITAS', VIS_VIS_H, fecha, fV);
   visReemplazar('VIS_RESUMEN', VIS_RES_H, fecha, fR);
@@ -5325,7 +5330,7 @@ function getVisitas(data) {
 // ── Base externa de posiciones (Supabase). Si no está configurada, se usa la hoja VIS_POSICIONES ──
 function visConfigurarSupabase() {
   // Pegá tus datos, ejecutá esta función UNA vez desde el editor y después borrá la clave de acá.
-  var URL_PROYECTO = 'https://TU-PROYECTO.supabase.co', CLAVE_SERVICE_ROLE = 'PEGAR_CLAVE_AQUI';
+  var URL_PROYECTO = 'https://vsbbzuznjjlzyhvrfjnv.supabase.co', CLAVE_SERVICE_ROLE = 'PEGAR_CLAVE_AQUI';
   PropertiesService.getScriptProperties().setProperties({ SB_URL: URL_PROYECTO, SB_KEY: CLAVE_SERVICE_ROLE });
 }
 function visSbOn() { var p = PropertiesService.getScriptProperties(); return !!(p.getProperty('SB_URL') && p.getProperty('SB_KEY')); }
@@ -18592,8 +18597,8 @@ function visRender() {
     : '<b>' + cli.length + '</b> visitas · <b>' + min + '</b> min en clientes · promedio <b>' + (cli.length ? Math.round(min / cli.length) : 0) + '</b> min/visita · <b>' + rev + '</b> para revisar · ' + visData.nClientes + ' clientes cargados';
   var td = function (x) { return '<td>' + licEsc(String(x == null ? '' : x)) + '</td>'; };
   $a('visResTbody').innerHTML = res.map(function (r) {
-    return '<tr>' + td(r.chofer) + td(r.camion) + td(r.zona) + td(r.salida) + td(r.regreso) + td(r.total) + td(r.clientes) + td(r.otras) + td(r.traslado) + td(r.visitas) + td(r.prom) + '</tr>';
-  }).join('') || '<tr><td colspan="11" style="text-align:center;padding:14px">Sin posiciones registradas para este día.</td></tr>';
+    return '<tr>' + td(r.chofer) + td(r.zona) + td(r.salida) + td(r.regreso) + td(r.total) + td(r.clientes) + td(r.otras) + td(r.traslado) + td(r.visitas) + td(r.prom) + '</tr>';
+  }).join('') || '<tr><td colspan="10" style="text-align:center;padding:14px">Sin posiciones registradas para este día.</td></tr>';
   vis.sort(function (a, b) { return String(a.chofer).localeCompare(String(b.chofer)) || String(a.llegada).localeCompare(String(b.llegada)); });
   $a('visTbody').innerHTML = vis.map(function (v) {
     var cerca = v.cerca_de ? '<div style="font-size:11px;color:var(--text2)">También cerca de: ' + licEsc(v.cerca_de) + '</div>' : '';
@@ -18612,8 +18617,8 @@ async function visConfig() {
   box.style.display = 'block';
   box.innerHTML = '<b>Configuración de Traccar Client (en el celular de cada chofer)</b>'
     + '<div style="margin:8px 0">• <b>URL del servidor:</b> <input type="text" readonly style="width:100%;font-size:12px" value="' + licEsc(API_URL + '?k=' + r.token) + '" onclick="this.select()"></div>'
-    + '<div>• <b>Identificador del dispositivo:</b> el DNI del chofer, solo números (así se cruza con la asignación del día).</div>'
-    + '<div>• <b>Frecuencia:</b> 30 a 60 segundos, con el servicio activado. La zona se toma del “pueblo” cargado en Checklist Camiones → Asignación.</div>'
+    + '<div>• <b>Identificador del dispositivo:</b> el DNI del titular del celular, solo números. No importa qué chofer lo use ese día.</div>'
+    + '<div>• <b>Frecuencia:</b> 30 a 60 segundos, con el servicio activado. La zona de cada día se detecta sola según los clientes visitados.</div>'
     + '<div>• <b>Base de posiciones:</b> ' + (r.sb ? 'externa (Supabase) ✓' : 'hoja del Sheet (sin base externa configurada)') + '</div>'
     + '<div style="margin-top:10px"><button class="btn btn-secondary" onclick="visCargarClientes()">⬆️ Cargar clientes (' + VIS_CLIENTES_SEED.length + ')</button> <span style="font-size:12px;color:var(--text2)">Reemplaza la lista de clientes guardada.</span></div>';
 }
