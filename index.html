@@ -10090,11 +10090,13 @@ function vacPeriodoLabel(Y)  { return 'Oct ' + Y + ' – Sep ' + (Y + 1); }
 function vacPeriodoActual()  { return vacPeriodoDeFecha(vacIsoLocal(new Date())); }
 function vacPeriodoVista()   { return vacPeriodoSel === null ? vacPeriodoActual() : vacPeriodoSel; }
 function vacPeriodoFin(Y)    { return new Date(Y + 1, 8, 30); }   // 30/09 del año siguiente
+// Fecha a la que se mide la antigüedad: 31/12 del año de INICIO del período (LCT art. 150)
+function vacAntigRef(Y)      { return new Date(Y, 11, 31); }
 
-// Días hábiles que le corresponden en el período Y. La antigüedad se toma al cierre
-// del período (30/09), siguiendo el criterio de la LCT de medirla al final del año de vacaciones.
+// Días hábiles que le corresponden en el período Y. La antigüedad se mide al 31/12 del año
+// de inicio del período (LCT art. 150): para Oct 2026 – Sep 2027 es la antigüedad al 31/12/2026.
 function vacCorresponden(emp, Y) {
-  return diasVacHabiles(antigAnios(emp, vacPeriodoFin(Y)));
+  return diasVacHabiles(antigAnios(emp, vacAntigRef(Y)));
 }
 
 // Días hábiles tomados dentro del período Y. Si un registro cruza el corte,
@@ -10246,7 +10248,7 @@ function renderVacResumen() {
   }
 
   body.innerHTML = list.map(emp => {
-    const antigP     = antigAnios(emp, vacPeriodoFin(Yv));
+    const antigP     = antigAnios(emp, vacAntigRef(Yv));
     const correspond = diasVacHabiles(antigP);
     const tomados    = diasTomados(emp.nombre, Yv);
     const saldo      = correspond - tomados;
@@ -10262,7 +10264,7 @@ function renderVacResumen() {
       </div>
       <div style="text-align:center">
         <span class="badge badge-gray">${antigP} años</span>
-        <div style="font-size:10px;color:var(--text3)">al 30/09/${Yv + 1}</div>
+        <div style="font-size:10px;color:var(--text3)">al 31/12/${Yv}</div>
       </div>
       <div style="text-align:center">
         <span style="font-family:'DM Mono',monospace;font-size:15px;font-weight:700;color:var(--accent)">${correspond}</span>
@@ -10447,7 +10449,7 @@ function updateVacInfo() {
 
   const desdeSel   = document.getElementById('vac_desde').value;
   const Ym         = desdeSel ? vacPeriodoDeFecha(desdeSel) : vacPeriodoVista();
-  const antigM     = antigAnios(emp, vacPeriodoFin(Ym));
+  const antigM     = antigAnios(emp, vacAntigRef(Ym));
   const correspond = diasVacHabiles(antigM);
   const tomados    = diasTomados(nombre, Ym);
   const saldo      = correspond - tomados;
@@ -10456,7 +10458,7 @@ function updateVacInfo() {
   document.getElementById('vac_info_text').innerHTML = `
     <div style="display:flex;gap:24px;flex-wrap:wrap">
       <div><span style="color:var(--text3);font-size:11px">PERÍODO</span><br><strong>${vacPeriodoLabel(Ym)}</strong></div>
-      <div><span style="color:var(--text3);font-size:11px">ANTIGÜEDAD (al 30/09/${Ym + 1})</span><br><strong>${antigM} años</strong></div>
+      <div><span style="color:var(--text3);font-size:11px">ANTIGÜEDAD (al 31/12/${Ym})</span><br><strong>${antigM} años</strong></div>
       <div><span style="color:var(--text3);font-size:11px">DÍAS QUE CORRESPONDEN</span><br><strong style="color:var(--accent)">${correspond} días/año</strong></div>
       <div><span style="color:var(--text3);font-size:11px">DÍAS TOMADOS</span><br><strong style="color:var(--warning)">${tomados} días</strong></div>
       <div><span style="color:var(--text3);font-size:11px">SALDO DISPONIBLE</span><br><strong style="color:${saldoCls};font-size:17px;font-family:'DM Mono',monospace">${saldo} días</strong></div>
@@ -10579,9 +10581,9 @@ async function deleteVacacion(id) {
 
 function exportVacCSV() {
   const Yv = vacPeriodoVista();
-  const headers = ['Empleado','Sector','Período','Antigüedad (al cierre)','Días Corresponden','Días Tomados','Saldo'];
+  const headers = ['Empleado','Sector','Período','Antigüedad (al 31/12 del año de inicio)','Días Corresponden','Días Tomados','Saldo'];
   const rows = employees.map(emp => {
-    const antigP     = antigAnios(emp, vacPeriodoFin(Yv));
+    const antigP     = antigAnios(emp, vacAntigRef(Yv));
     const correspond = diasVacHabiles(antigP);
     const tomados    = diasTomados(emp.nombre, Yv);
     return [emp.nombre, emp.sector, vacPeriodoLabel(Yv), antigP, correspond, tomados, correspond - tomados];
