@@ -2520,23 +2520,24 @@
       <div class="aud-scroll">
         <div class="link-box" style="font-family:inherit">📍 Tiempo de atención en puntos de venta y tiempo en ruta, calculado solo con la ubicación del celular del chofer (Traccar Client). Una parada cuenta como visita si el camión estuvo detenido cerca del cliente al menos 5 minutos; pasar de largo o frenar menos no cuenta.</div>
         <div class="toolbar" style="padding-left:0">
-          <label style="font-size:13px;color:var(--text2);font-weight:600">📅 Día:</label>
+          <select class="filter-select" id="visModoSel" onchange="visCambiarModo()" style="max-width:110px"><option value="dia">📅 Día</option><option value="mes">🗓️ Mes</option></select>
           <input type="date" class="filter-select" id="visDia" onchange="visCargar()" style="max-width:160px">
-          <button class="btn btn-secondary btn-sm" onclick="document.getElementById('visDia').value=licHoyISO();visCargar()">Hoy</button>
+          <input type="month" class="filter-select" id="visMes" onchange="visCargar()" style="max-width:160px;display:none">
+          <button class="btn btn-secondary btn-sm" id="visHoy" onclick="document.getElementById('visDia').value=licHoyISO();visCargar()">Hoy</button>
           <select class="filter-select" id="visZona" onchange="visRender()"><option value="">Todas las zonas</option></select>
           <button class="btn btn-secondary" style="margin-left:auto" onclick="visProcesar()">🔄 Recalcular día</button>
           <button class="btn btn-secondary" onclick="visConfig()">⚙️ Configurar Traccar</button>
         </div>
         <div class="link-box" id="visCfgBox" style="display:none;font-family:inherit"></div>
         <div class="link-box" id="visStats" style="font-family:inherit"></div>
-        <h4 style="margin:12px 0 6px">Resumen por chofer (minutos)</h4>
+        <h4 style="margin:12px 0 6px" id="visT1">Resumen por celular (minutos)</h4>
         <div class="table-wrap"><table>
-          <thead><tr><th>Celular de</th><th>Zona</th><th>Salida</th><th>Regreso</th><th>Total jornada</th><th>En clientes</th><th>Otras paradas</th><th>En traslado</th><th>Visitas</th><th>Prom./visita</th></tr></thead>
+          <thead id="visResHead"><tr><th>Celular de</th><th>Zona</th><th>Salida</th><th>Regreso</th><th>Total jornada</th><th>En clientes</th><th>Otras paradas</th><th>En traslado</th><th>Visitas</th><th>Prom./visita</th></tr></thead>
           <tbody id="visResTbody"></tbody>
         </table></div>
-        <h4 style="margin:12px 0 6px">Visitas detectadas</h4>
+        <h4 style="margin:12px 0 6px" id="visT2">Visitas detectadas</h4>
         <div class="table-wrap"><table>
-          <thead><tr><th>Celular de</th><th>Llegada – Salida</th><th>Min</th><th>Cliente</th><th>Zona</th><th>Tipo</th><th>Revisar</th></tr></thead>
+          <thead id="visHead"><tr><th>Celular de</th><th>Llegada – Salida</th><th>Min</th><th>Cliente</th><th>Zona</th><th>Tipo</th><th>Revisar</th></tr></thead>
           <tbody id="visTbody"></tbody>
         </table></div>
       </div>
@@ -5101,7 +5102,7 @@ function handleRequest(e) {
     else if (action === 'getVisitas')          result = getVisitas(body.data);
     else if (action === 'getVisitasConfig')    result = getVisitasConfig();
     else if (action === 'importarClientesVisitas') result = importarClientesVisitas(body.data);
-    else if (action === 'procesarVisitas')     result = visProcesar((body.data || {}).fecha);
+    else if (action === 'procesarVisitas')     result = visProcesarAccion(body.data || {});
     else if (action === 'ping')                result = { ok: true };
     else result = { error: 'Accion no reconocida: ' + action };
   } catch(err) {
@@ -5303,6 +5304,7 @@ function visProcesar(fecha) {
   visReemplazar('VIS_VISITAS', VIS_VIS_H, fecha, fV);
   visReemplazar('VIS_RESUMEN', VIS_RES_H, fecha, fR);
   if (fecha === Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd')) visLimpiar();
+  if (fecha < Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd')) visMarcarDia(fecha, true);
   return { ok: true, visitas: fV.length, choferes: fR.length };
 }
 function visLimpiarHoja() {
@@ -5322,10 +5324,18 @@ function visFilas(name, headers, desde, hasta) {
 function getVisitas(data) {
   var tz = Session.getScriptTimeZone(), hoy = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   var desde = (data && data.desde) || hoy, hasta = (data && data.hasta) || desde;
-  if (desde === hasta && (desde === hoy || !visFilas('VIS_RESUMEN', VIS_RES_H, desde, desde).length)) visProcesar(desde);
+  var pendientes = 0;
+  if (desde === hasta) {
+    if (desde === hoy || !visFilas('VIS_RESUMEN', VIS_RES_H, desde, desde).length) visProcesar(desde);
+  } else {
+    var hechos = visDiasProc(), falta = visDiasEntre(desde, hasta).filter(function (f) { return f < hoy && hechos.indexOf(f) < 0; });
+    falta.slice(0, 3).forEach(function (f) { visProcesar(f); });
+    pendientes = Math.max(0, falta.length - 3);
+    if (!pendientes && hasta >= hoy && desde <= hoy) visProcesar(hoy);
+  }
   var cl = visHoja('VIS_CLIENTES', VIS_CLI_H).getDataRange().getValues().slice(1), zonas = [];
   cl.forEach(function (r) { if (r[1] && zonas.indexOf(String(r[1])) < 0) zonas.push(String(r[1])); });
-  return { visitas: visFilas('VIS_VISITAS', VIS_VIS_H, desde, hasta), resumen: visFilas('VIS_RESUMEN', VIS_RES_H, desde, hasta), zonas: zonas.sort(), nClientes: cl.length };
+  return { visitas: visFilas('VIS_VISITAS', VIS_VIS_H, desde, hasta), resumen: visFilas('VIS_RESUMEN', VIS_RES_H, desde, hasta), zonas: zonas.sort(), nClientes: cl.length, pendientes: pendientes };
 }
 // ── Base externa de posiciones (Supabase). Si no está configurada, se usa la hoja VIS_POSICIONES ──
 function visConfigurarSupabase() {
@@ -5382,6 +5392,27 @@ function visMigrarPosiciones() {
   return 'Migradas ' + v.length;
 }
 
+function visDiasProc() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('VIS_PROC') || '[]'); } catch (e) { return []; }
+}
+function visMarcarDia(f, on) {
+  var l = visDiasProc().filter(function (x) { return x !== f; });
+  if (on) l.push(f);
+  PropertiesService.getScriptProperties().setProperty('VIS_PROC', JSON.stringify(l.slice(-400)));
+}
+function visDiasEntre(desde, hasta) {
+  var out = [], d = new Date(desde + 'T12:00:00Z'), fin = new Date(hasta + 'T12:00:00Z');
+  while (d <= fin) { out.push(d.toISOString().substring(0, 10)); d = new Date(d.getTime() + 864e5); }
+  return out;
+}
+function visProcesarAccion(d) {
+  if (d.desde && d.hasta && d.desde !== d.hasta) {
+    var l = visDiasProc().filter(function (x) { return x < d.desde || x > d.hasta; });
+    PropertiesService.getScriptProperties().setProperty('VIS_PROC', JSON.stringify(l));
+    return { ok: true };
+  }
+  return visProcesar(d.fecha);
+}
 function getVisitasConfig() { return { token: visToken(), sb: visSbOn() }; }
 function importarClientesVisitas(data) {
   var lista = (data && data.clientes) || [];
@@ -18575,27 +18606,78 @@ var VIS_CLIENTES_SEED = [["ALBG-001","ALEJO LEDESMA - B GOULD","DICHIARA HNOS. S
 // ═══ VISITAS A CLIENTES (Traccar Client) ═══
 var visData = { visitas: [], resumen: [], zonas: [], nClientes: 0 };
 TAB_NAMES.push('visitas'); TAB_ALWAYS.visitas = 1;
-TAB_RENDER.visitas = function () { var d = $a('visDia'); if (!d.value) d.value = licHoyISO(); visCargar(); };
+var VIS_HEAD_RES_DIA = '<tr><th>Celular de</th><th>Zona</th><th>Salida</th><th>Regreso</th><th>Total jornada</th><th>En clientes</th><th>Otras paradas</th><th>En traslado</th><th>Visitas</th><th>Prom./visita</th></tr>';
+var VIS_HEAD_VIS_DIA = '<tr><th>Celular de</th><th>Llegada – Salida</th><th>Min</th><th>Cliente</th><th>Zona</th><th>Tipo</th><th>Revisar</th></tr>';
+TAB_RENDER.visitas = function () {
+  var d = $a('visDia'); if (!d.value) d.value = licHoyISO();
+  var m = $a('visMes'); if (!m.value) m.value = licHoyISO().substring(0, 7);
+  visCargar();
+};
+function visModo() { return $a('visModoSel').value; }
+function visCambiarModo() {
+  var mes = visModo() === 'mes';
+  $a('visDia').style.display = mes ? 'none' : ''; $a('visHoy').style.display = mes ? 'none' : ''; $a('visMes').style.display = mes ? '' : 'none';
+  visCargar();
+}
+function visRango() {
+  if (visModo() === 'mes') {
+    var ym = $a('visMes').value || licHoyISO().substring(0, 7), y = +ym.substring(0, 4), m = +ym.substring(5, 7);
+    return { desde: ym + '-01', hasta: ym + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0') };
+  }
+  var d = $a('visDia').value || licHoyISO();
+  return { desde: d, hasta: d };
+}
 async function visCargar() {
-  var dia = $a('visDia').value || licHoyISO();
-  $a('visStats').textContent = 'Cargando…';
-  var r = await apiCall('getVisitas', { data: { desde: dia, hasta: dia } });
-  if (!r || r.error) { $a('visStats').textContent = 'No se pudo cargar: ' + ((r && r.error) || 'sin conexión'); return; }
+  var rg = visRango(), n = 0, r = null;
+  for (var vuelta = 0; vuelta < 40; vuelta++) {
+    $a('visStats').textContent = n ? 'Calculando los días del mes… (faltan ' + n + ')' : 'Cargando…';
+    r = await apiCall('getVisitas', { data: rg });
+    if (!r || r.error) { $a('visStats').textContent = 'No se pudo cargar: ' + ((r && r.error) || 'sin conexión'); return; }
+    if (!(r.pendientes > 0)) break;
+    n = r.pendientes;
+  }
   visData = r;
   var sel = $a('visZona'), v = sel.value;
   sel.innerHTML = '<option value="">Todas las zonas</option>' + (r.zonas || []).map(function (z) { return '<option>' + licEsc(z) + '</option>'; }).join('');
   sel.value = v; visRender();
 }
 function visRender() {
-  var z = $a('visZona').value;
+  var mes = visModo() === 'mes', z = $a('visZona').value;
   var vis = visData.visitas.filter(function (v) { return !z || v.zona === z; });
   var res = visData.resumen.filter(function (r) { return !z || String(r.zona).indexOf(z) >= 0; });
   var cli = vis.filter(function (v) { return v.tipo === 'VISITA'; });
   var min = cli.reduce(function (s, v) { return s + Number(v.minutos || 0); }, 0);
   var rev = vis.filter(function (v) { return v.revisar; }).length;
+  var dias = {}; res.forEach(function (r) { dias[r.fecha] = 1; });
   $a('visStats').innerHTML = !visData.nClientes ? '⚠️ Todavía no hay clientes cargados: abrí “⚙️ Configurar Traccar” y tocá “Cargar clientes”.'
-    : '<b>' + cli.length + '</b> visitas · <b>' + min + '</b> min en clientes · promedio <b>' + (cli.length ? Math.round(min / cli.length) : 0) + '</b> min/visita · <b>' + rev + '</b> para revisar · ' + visData.nClientes + ' clientes cargados';
+    : (mes ? '<b>' + Object.keys(dias).length + '</b> días con datos · ' : '') + '<b>' + cli.length + '</b> visitas · <b>' + min + '</b> min en clientes · promedio <b>' + (cli.length ? (Math.round(min / cli.length * 10) / 10) : 0) + '</b> min/visita · <b>' + rev + '</b> para revisar · ' + visData.nClientes + ' clientes cargados';
   var td = function (x) { return '<td>' + licEsc(String(x == null ? '' : x)) + '</td>'; };
+  var fmt = function (f) { return String(f).split('-').reverse().join('/'); };
+  var h = function (m) { return (m / 60).toFixed(1) + ' h'; };
+  if (mes) {
+    $a('visT1').textContent = 'Resumen del mes por celular'; $a('visT2').textContent = 'Resumen por día';
+    $a('visResHead').innerHTML = '<tr><th>Celular de</th><th>Días</th><th>Visitas</th><th>Visitas por día</th><th>Min en clientes</th><th>Prom. min/visita</th><th>Total jornada</th><th>En traslado</th></tr>';
+    $a('visHead').innerHTML = '<tr><th>Fecha</th><th>Celulares</th><th>Visitas</th><th>Min en clientes</th><th>Prom. min/visita</th><th>Total jornada</th></tr>';
+    var g = {}, d = {};
+    res.forEach(function (r) {
+      var a = g[r.chofer] = g[r.chofer] || { n: 0, v: 0, c: 0, t: 0, tr: 0 };
+      a.n++; a.v += +r.visitas || 0; a.c += +r.clientes || 0; a.t += +r.total || 0; a.tr += +r.traslado || 0;
+      var b = d[r.fecha] = d[r.fecha] || { n: 0, v: 0, c: 0, t: 0 };
+      b.n++; b.v += +r.visitas || 0; b.c += +r.clientes || 0; b.t += +r.total || 0;
+    });
+    var pr = function (c, v) { return v ? Math.round(c / v * 10) / 10 : 0; };
+    $a('visResTbody').innerHTML = Object.keys(g).sort().map(function (k) {
+      var a = g[k];
+      return '<tr>' + td(k) + td(a.n) + td(a.v) + td(Math.round(a.v / a.n * 10) / 10) + td(a.c) + td(pr(a.c, a.v)) + td(h(a.t)) + td(a.tr + ' min') + '</tr>';
+    }).join('') || '<tr><td colspan="8" style="text-align:center;padding:14px">Sin posiciones registradas en este mes.</td></tr>';
+    $a('visTbody').innerHTML = Object.keys(d).sort().map(function (k) {
+      var b = d[k];
+      return '<tr>' + td(fmt(k)) + td(b.n) + td(b.v) + td(b.c) + td(pr(b.c, b.v)) + td(h(b.t)) + '</tr>';
+    }).join('') || '<tr><td colspan="6" style="text-align:center;padding:14px">Sin datos.</td></tr>';
+    return;
+  }
+  $a('visT1').textContent = 'Resumen por celular (minutos)'; $a('visT2').textContent = 'Visitas detectadas';
+  $a('visResHead').innerHTML = VIS_HEAD_RES_DIA; $a('visHead').innerHTML = VIS_HEAD_VIS_DIA;
   $a('visResTbody').innerHTML = res.map(function (r) {
     return '<tr>' + td(r.chofer) + td(r.zona) + td(r.salida) + td(r.regreso) + td(r.total) + td(r.clientes) + td(r.otras) + td(r.traslado) + td(r.visitas) + td(r.prom) + '</tr>';
   }).join('') || '<tr><td colspan="10" style="text-align:center;padding:14px">Sin posiciones registradas para este día.</td></tr>';
@@ -18606,8 +18688,9 @@ function visRender() {
   }).join('') || '<tr><td colspan="7" style="text-align:center;padding:14px">Sin visitas detectadas.</td></tr>';
 }
 async function visProcesar() {
-  var r = await apiCall('procesarVisitas', { data: { fecha: $a('visDia').value || licHoyISO() } });
-  if (r && !r.error) { showToast('Día recalculado ✓', 'success'); visCargar(); } else showToast((r && r.error) || 'No se pudo recalcular', 'error');
+  var rg = visRango();
+  var r = await apiCall('procesarVisitas', { data: rg.desde === rg.hasta ? { fecha: rg.desde } : rg });
+  if (r && !r.error) { showToast('Recalculando ✓', 'success'); visCargar(); } else showToast((r && r.error) || 'No se pudo recalcular', 'error');
 }
 async function visConfig() {
   var box = $a('visCfgBox');
