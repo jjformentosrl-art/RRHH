@@ -2527,6 +2527,7 @@
           <button class="btn btn-secondary btn-sm" id="visHoy" onclick="document.getElementById('visDia').value=licHoyISO();visCargar()">Hoy</button>
           <select class="filter-select" id="visZona" onchange="visRender()"><option value="">Todas las zonas</option></select>
           <button class="btn btn-secondary" style="margin-left:auto" onclick="visProcesar()">🔄 Recalcular día</button>
+          <button class="btn btn-secondary" onclick="visLimpiarViejos()">🧹 Borrar datos viejos</button>
           <button class="btn btn-secondary" onclick="visConfig()">⚙️ Configurar Traccar</button>
         </div>
         <div class="link-box" id="visCfgBox" style="display:none;font-family:inherit"></div>
@@ -4830,7 +4831,7 @@ const WRITE_ACTIONS = [
   'saveVehiculoDocs','getVehiculoDocFoto',
   'addMantenimiento','updateMantenimiento','deleteMantenimiento',
   'saveConfig','saveHorario','savePin','deletePin',
-  'importarClientesVisitas','procesarVisitas','getVisitasConfig'
+  'importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas'
 ];
 
 function isLoggedIn() { return !!authToken; }
@@ -4995,7 +4996,7 @@ function handleRequest(e) {
     if (e.parameter.data) { try { body.data = JSON.parse(e.parameter.data); } catch(err) {} }
     if (e.parameter.id) body.id = e.parameter.id;
   }
-  var AUTH_REQUIRED = ['importarClientesVisitas','procesarVisitas','getVisitasConfig','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento'];
+  var AUTH_REQUIRED = ['importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento'];
   var result;
   try {
     if (AUTH_REQUIRED.indexOf(action) !== -1 && !validateToken(body.authToken, body.authUser)) {
@@ -5107,6 +5108,7 @@ function handleRequest(e) {
     else if (action === 'getVisitasConfig')    result = getVisitasConfig();
     else if (action === 'importarClientesVisitas') result = importarClientesVisitas(body.data);
     else if (action === 'procesarVisitas')     result = visProcesarAccion(body.data || {});
+    else if (action === 'limpiarVisitas')      result = limpiarVisitas();
     else if (action === 'ping')                result = { ok: true };
     else result = { error: 'Accion no reconocida: ' + action };
   } catch(err) {
@@ -5117,7 +5119,7 @@ function handleRequest(e) {
 }
 
 // ═══ VISITAS A CLIENTES (Traccar Client) ═══
-var VIS_CFG = { MIN_VISITA_MIN: 5, MIN_PARADA_MIN: 2, RADIO_PARADA_M: 30, UNIR_SI_VUELVE_MIN: 3, HUECO_MAX_MIN: 10, PRECISION_MAX_M: 60, REVISAR_SI_MAS_DE_MIN: 30, RETENER_DIAS: 45, RETENER_SB_DIAS: 180 };
+var VIS_CFG = { MIN_VISITA_MIN: 5, MIN_PARADA_MIN: 2, RADIO_PARADA_M: 30, UNIR_SI_VUELVE_MIN: 3, HUECO_MAX_MIN: 10, PRECISION_MAX_M: 60, REVISAR_SI_MAS_DE_MIN: 30, RETENER_DIAS: 3 };
 var VIS_POS_H = ['id','t_ms','lat','lon','velocidad','precision','bateria'];
 var VIS_CLI_H = ['id','zona','nombre','lat','lon','radio'];
 var VIS_VIS_H = ['fecha','dispositivo','chofer','zona','cliente_id','cliente','tipo','llegada','salida','minutos','cerca_de','revisar'];
@@ -5202,13 +5204,11 @@ function visRecibir(e) {
   if (e.parameter.k !== visToken()) return out('forbidden');
   var r = visParsear(e);
   if (!r || !r.id || isNaN(r.t) || isNaN(r.lat) || isNaN(r.lon)) return out('bad request');
-  if (visSbOn()) {
-    try { visSbInsert([{ id: r.id, t_ms: r.t, lat: r.lat, lon: r.lon, velocidad: visNum(r.speed), precision_m: visNum(r.acc), bateria: visNum(r.batt) }]); return out('OK'); } catch (err) {}
-  }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try { visHoja('VIS_POSICIONES', VIS_POS_H).appendRow([r.id, r.t, r.lat, r.lon, r.speed, r.acc, r.batt]); }
   finally { lock.releaseLock(); }
+  try { visLimpiezaDiaria(); } catch (err) {}
   return out('OK');
 }
 function visParsear(e) {
@@ -5307,17 +5307,8 @@ function visProcesar(fecha) {
   });
   visReemplazar('VIS_VISITAS', VIS_VIS_H, fecha, fV);
   visReemplazar('VIS_RESUMEN', VIS_RES_H, fecha, fR);
-  if (fecha === Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd')) visLimpiar();
   if (fecha < Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd')) visMarcarDia(fecha, true);
   return { ok: true, visitas: fV.length, choferes: fR.length };
-}
-function visLimpiarHoja() {
-  var sh = visHoja('VIS_POSICIONES', VIS_POS_H);
-  if (sh.getLastRow() < 2) return;
-  var corte = Date.now() - VIS_CFG.RETENER_DIAS * 864e5;
-  var t = sh.getRange(2, 2, sh.getLastRow() - 1, 1).getValues(), n = 0;
-  while (n < t.length && +t[n][0] < corte) n++;
-  if (n > 0) sh.deleteRows(2, n);
 }
 function visFilas(name, headers, desde, hasta) {
   var sh = visHoja(name, headers, true);
@@ -5341,28 +5332,70 @@ function getVisitas(data) {
   cl.forEach(function (r) { if (r[1] && zonas.indexOf(String(r[1])) < 0) zonas.push(String(r[1])); });
   return { visitas: visFilas('VIS_VISITAS', VIS_VIS_H, desde, hasta), resumen: visFilas('VIS_RESUMEN', VIS_RES_H, desde, hasta), zonas: zonas.sort(), nClientes: cl.length, pendientes: pendientes };
 }
-// ── Base externa de posiciones (Supabase). Si no está configurada, se usa la hoja VIS_POSICIONES ──
-function visConfigurarSupabase() {
-  // Pegá tus datos, ejecutá esta función UNA vez desde el editor y después borrá la clave de acá.
-  var URL_PROYECTO = 'https://vsbbzuznjjlzyhvrfjnv.supabase.co', CLAVE_SERVICE_ROLE = 'PEGAR_CLAVE_AQUI';
-  PropertiesService.getScriptProperties().setProperties({ SB_URL: URL_PROYECTO, SB_KEY: CLAVE_SERVICE_ROLE });
+// ── Posiciones: se guardan en la hoja VIS_POSICIONES y solo se conservan los últimos días (VIS_CFG.RETENER_DIAS) ──
+function visPosDia(t0, t1) {
+  return visHoja('VIS_POSICIONES', VIS_POS_H).getDataRange().getValues().slice(1);
 }
-function visSbOn() { var p = PropertiesService.getScriptProperties(); return !!(p.getProperty('SB_URL') && p.getProperty('SB_KEY')); }
-function visNum(x) { x = parseFloat(x); return isNaN(x) ? null : x; }
-function visSb(method, path, payload, extra) {
+// Borra las posiciones viejas. Antes calcula y guarda el análisis de cada día que se va a borrar (VIS_VISITAS y VIS_RESUMEN no se tocan).
+function visLimpiar() {
+  var tz = Session.getScriptTimeZone(), hoy = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var corteDia = new Date(new Date(hoy + 'T12:00:00Z').getTime() - (VIS_CFG.RETENER_DIAS - 1) * 864e5).toISOString().substring(0, 10);
+  var corteMs = Utilities.parseDate(corteDia, tz, 'yyyy-MM-dd').getTime();
+  var sh = visHoja('VIS_POSICIONES', VIS_POS_H);
+  if (sh.getLastRow() < 2) return { ok: true, borradas: 0, conservadas: 0, procesados: [], pendientes: 0 };
+  var cache = {};
+  var diaDe = function (t) { var k = Math.floor(t / 9e5); if (!cache[k]) cache[k] = Utilities.formatDate(new Date(t), tz, 'yyyy-MM-dd'); return cache[k]; };
+  var viejos = {};
+  sh.getRange(2, 2, sh.getLastRow() - 1, 1).getValues().forEach(function (v) { var t = +v[0]; if (!isNaN(t) && t < corteMs) viejos[diaDe(t)] = 1; });
+  var hechos = visDiasProc(), procesados = [], pendientes = {};
+  Object.keys(viejos).sort().forEach(function (d) {
+    if (hechos.indexOf(d) >= 0) return;
+    if (procesados.length < 5) { visProcesar(d); procesados.push(d); } else pendientes[d] = 1;
+  });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var n = sh.getLastRow() - 1;
+    if (n < 1) return { ok: true, borradas: 0, conservadas: 0, procesados: procesados, pendientes: Object.keys(pendientes).length };
+    var datos = sh.getRange(2, 1, n, VIS_POS_H.length).getValues();
+    var quedan = datos.filter(function (r) { var t = +r[1]; if (isNaN(t)) return false; return t >= corteMs || !!pendientes[diaDe(t)]; });
+    if (quedan.length < n) {
+      sh.getRange(2, 1, n, VIS_POS_H.length).clearContent();
+      if (quedan.length) sh.getRange(2, 1, quedan.length, VIS_POS_H.length).setValues(quedan);
+      var ultima = Math.max(quedan.length, 1) + 1;
+      if (sh.getMaxRows() > ultima) sh.deleteRows(ultima + 1, sh.getMaxRows() - ultima);
+    }
+    return { ok: true, borradas: n - quedan.length, conservadas: quedan.length, procesados: procesados, pendientes: Object.keys(pendientes).length };
+  } finally { lock.releaseLock(); }
+}
+// Corre sola una vez por día, cuando llega la primera posición de Traccar (no necesita trigger).
+function visLimpiezaDiaria() {
+  var tz = Session.getScriptTimeZone(), hoy = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var p = PropertiesService.getScriptProperties();
+  if (p.getProperty('VIS_LIMPIEZA') === hoy) return;
+  p.setProperty('VIS_LIMPIEZA', hoy);
+  visLimpiar();
+}
+function limpiarVisitas() { return visLimpiar(); }
+// Opcional, ejecutar una vez desde el editor: trae a la hoja las posiciones de los últimos días que hayan quedado en Supabase.
+function visTraerDeSupabase() {
+  var p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('SB_URL') || !p.getProperty('SB_KEY')) throw new Error('No hay base externa configurada');
+  var rows = visSbLeer(Date.now() - VIS_CFG.RETENER_DIAS * 864e5, Date.now() + 864e5);
+  var sh = visHoja('VIS_POSICIONES', VIS_POS_H), ya = {};
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) { ya[r[0] + '|' + r[1]] = 1; });
+  var nuevas = rows.filter(function (x) { return !ya[x.id + '|' + x.t_ms]; }).map(function (x) { return [x.id, x.t_ms, x.lat, x.lon, '', x.precision_m == null ? '' : x.precision_m, '']; });
+  if (nuevas.length) sh.getRange(sh.getLastRow() + 1, 1, nuevas.length, VIS_POS_H.length).setValues(nuevas);
+  return 'Traídas ' + nuevas.length;
+}
+function visSb(method, path) {
   var p = PropertiesService.getScriptProperties();
   var h = { apikey: p.getProperty('SB_KEY') };
   if (p.getProperty('SB_KEY').indexOf('sb_') !== 0) h.Authorization = 'Bearer ' + p.getProperty('SB_KEY');
-  for (var k in (extra || {})) h[k] = extra[k];
-  var opt = { method: method, headers: h, muteHttpExceptions: true, contentType: 'application/json' };
-  if (payload) opt.payload = JSON.stringify(payload);
-  var r = UrlFetchApp.fetch(p.getProperty('SB_URL') + '/rest/v1/' + path, opt), c = r.getResponseCode();
+  var r = UrlFetchApp.fetch(p.getProperty('SB_URL') + '/rest/v1/' + path, { method: method, headers: h, muteHttpExceptions: true }), c = r.getResponseCode();
   if (c >= 300) throw new Error('Supabase ' + c + ': ' + r.getContentText().substring(0, 200));
   var t = r.getContentText();
   return t ? JSON.parse(t) : [];
-}
-function visSbInsert(rows) {
-  visSb('post', 'vis_posiciones?on_conflict=id,t_ms', rows, { Prefer: 'resolution=ignore-duplicates,return=minimal' });
 }
 function visSbLeer(t0, t1) {
   var out = [], off = 0;
@@ -5373,27 +5406,6 @@ function visSbLeer(t0, t1) {
     off += 1000;
   }
   return out;
-}
-function visPosDia(t0, t1) {
-  var rows = visHoja('VIS_POSICIONES', VIS_POS_H).getDataRange().getValues().slice(1);
-  if (visSbOn()) rows = rows.concat(visSbLeer(t0, t1).map(function (x) { return [x.id, x.t_ms, x.lat, x.lon, '', x.precision_m == null ? '' : x.precision_m]; }));
-  return rows;
-}
-function visLimpiar() {
-  visLimpiarHoja();
-  if (visSbOn()) visSb('delete', 'vis_posiciones?t_ms=lt.' + (Date.now() - VIS_CFG.RETENER_SB_DIAS * 864e5), null, { Prefer: 'return=minimal' });
-}
-// Pasa a la base externa las posiciones que ya estaban en la hoja y vacía la hoja. Ejecutar una vez.
-function visMigrarPosiciones() {
-  if (!visSbOn()) throw new Error('Primero ejecutá visConfigurarSupabase');
-  var sh = visHoja('VIS_POSICIONES', VIS_POS_H);
-  if (sh.getLastRow() < 2) return 'Nada para migrar';
-  var v = sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues();
-  for (var i = 0; i < v.length; i += 500) {
-    visSbInsert(v.slice(i, i + 500).map(function (r) { return { id: String(r[0]), t_ms: +r[1], lat: +r[2], lon: +r[3], velocidad: visNum(r[4]), precision_m: visNum(r[5]), bateria: visNum(r[6]) }; }));
-  }
-  sh.deleteRows(2, v.length);
-  return 'Migradas ' + v.length;
 }
 
 function visDiasProc() {
@@ -5417,7 +5429,10 @@ function visProcesarAccion(d) {
   }
   return visProcesar(d.fecha);
 }
-function getVisitasConfig() { return { token: visToken(), sb: visSbOn() }; }
+function getVisitasConfig() {
+  var sh = visHoja('VIS_POSICIONES', VIS_POS_H);
+  return { token: visToken(), dias: VIS_CFG.RETENER_DIAS, filas: Math.max(0, sh.getLastRow() - 1) };
+}
 function importarClientesVisitas(data) {
   var lista = (data && data.clientes) || [];
   if (!lista.length) return { error: 'Sin clientes' };
@@ -18832,6 +18847,15 @@ async function visProcesar() {
   var r = await apiCall('procesarVisitas', { data: rg.desde === rg.hasta ? { fecha: rg.desde } : rg });
   if (r && !r.error) { showToast('Recalculando ✓', 'success'); visCargar(); } else showToast((r && r.error) || 'No se pudo recalcular', 'error');
 }
+async function visLimpiarViejos() {
+  if (!confirm('Se guarda el análisis de los días que falten y se borran las posiciones GPS de más de 3 días. Las visitas y resúmenes ya calculados se conservan. ¿Continuar?')) return;
+  showToast('Limpiando…');
+  var r = await apiCall('limpiarVisitas', {});
+  if (r && !r.error) {
+    showToast(r.borradas + ' posiciones borradas, ' + r.conservadas + ' conservadas' + (r.pendientes ? ' · quedan ' + r.pendientes + ' días por analizar: tocá de nuevo' : ' ✓'), r.pendientes ? 'info' : 'success');
+    visCargar();
+  } else showToast((r && r.error) || 'No se pudo limpiar', 'error');
+}
 async function visConfig() {
   var box = $a('visCfgBox');
   if (box.style.display === 'block') { box.style.display = 'none'; return; }
@@ -18842,7 +18866,7 @@ async function visConfig() {
     + '<div style="margin:8px 0">• <b>URL del servidor:</b> <input type="text" readonly style="width:100%;font-size:12px" value="' + licEsc(API_URL + '?k=' + r.token) + '" onclick="this.select()"></div>'
     + '<div>• <b>Identificador del dispositivo:</b> el DNI del titular del celular, solo números. No importa qué chofer lo use ese día.</div>'
     + '<div>• <b>Frecuencia:</b> 30 a 60 segundos, con el servicio activado. La zona de cada día se detecta sola según los clientes visitados.</div>'
-    + '<div>• <b>Base de posiciones:</b> ' + (r.sb ? 'externa (Supabase) ✓' : 'hoja del Sheet (sin base externa configurada)') + '</div>'
+    + '<div>• <b>Posiciones GPS:</b> se guardan en la hoja VIS_POSICIONES y solo se conservan los últimos ' + r.dias + ' días (hoy: ' + r.filas + ' registros). El borrado es automático una vez por día y antes de borrar se guarda el análisis de cada día. Las visitas y resúmenes mensuales no se borran.</div>'
     + '<div style="margin-top:10px"><button class="btn btn-secondary" onclick="visCargarClientes()">⬆️ Cargar clientes (' + VIS_CLIENTES_SEED.length + ')</button> <span style="font-size:12px;color:var(--text2)">Reemplaza la lista de clientes guardada.</span></div>';
 }
 async function visCargarClientes() {
