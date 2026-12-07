@@ -5263,9 +5263,9 @@ function visQuien(id, emps, asig, cams) {
   if (a) cams.forEach(function (c) { if (String(c.__ID__) === String(a.camion_id)) cam = c.numero || c.patente; });
   return { chofer: nombre, camion: cam, pueblo: a ? String(a.pueblo || '') : '' };
 }
-function visReemplazar(name, headers, fecha, filas) {
+function visReemplazar(name, headers, fecha, filas, ids) {
   var sh = visHoja(name, headers, true);
-  var resto = sh.getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]) !== fecha && r[0] !== ''; });
+  var resto = sh.getDataRange().getValues().slice(1).filter(function (r) { return r[0] !== '' && !(String(r[0]) === fecha && ids.indexOf(String(r[1])) >= 0); });
   var todo = resto.concat(filas);
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).clearContent();
   if (sh.getMaxRows() < todo.length + 1) sh.insertRowsAfter(sh.getMaxRows(), todo.length + 1 - sh.getMaxRows());
@@ -5305,8 +5305,13 @@ function visProcesar(fecha) {
     var r = visResumenDia(pts, vis, dep);
     if (r) fR.push([fecha, id, q.chofer, q.camion, visZonasDia(vis), hm(r.salida), hm(r.regreso), r.total, r.cli, r.otras, r.traslado, r.n, r.prom]);
   });
-  visReemplazar('VIS_VISITAS', VIS_VIS_H, fecha, fV);
-  visReemplazar('VIS_RESUMEN', VIS_RES_H, fecha, fR);
+  var ids = Object.keys(por), hoyStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  if (!ids.length) {
+    if (fecha < hoyStr) visMarcarDia(fecha, true);
+    return { ok: true, sinDatos: true, visitas: 0, choferes: 0 };
+  }
+  visReemplazar('VIS_VISITAS', VIS_VIS_H, fecha, fV, ids);
+  visReemplazar('VIS_RESUMEN', VIS_RES_H, fecha, fR, ids);
   if (fecha < Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd')) visMarcarDia(fecha, true);
   return { ok: true, visitas: fV.length, choferes: fR.length };
 }
@@ -18845,7 +18850,7 @@ function visRender() {
 async function visProcesar() {
   var rg = visRango();
   var r = await apiCall('procesarVisitas', { data: rg.desde === rg.hasta ? { fecha: rg.desde } : rg });
-  if (r && !r.error) { showToast('Recalculando ✓', 'success'); visCargar(); } else showToast((r && r.error) || 'No se pudo recalcular', 'error');
+  if (r && !r.error) { showToast(r.sinDatos ? 'No quedan posiciones de ese día: se conserva el análisis ya guardado' : 'Recalculando ✓', r.sinDatos ? 'info' : 'success'); visCargar(); } else showToast((r && r.error) || 'No se pudo recalcular', 'error');
 }
 async function visLimpiarViejos() {
   if (!confirm('Se guarda el análisis de los días que falten y se borran las posiciones GPS de más de 3 días. Las visitas y resúmenes ya calculados se conservan. ¿Continuar?')) return;
