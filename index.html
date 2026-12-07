@@ -2517,15 +2517,18 @@
     </div>
 
     <!-- REPORTES DE VELOCIDAD -->
+    <style>#panel-visitas tr.vis-pend td{background:rgba(250,204,21,.32)!important}#panel-visitas tr.vis-ok td{background:rgba(34,197,94,.15)!important}</style>
     <div class="panel" id="panel-visitas">
       <div class="aud-scroll">
-        <div class="link-box" style="font-family:inherit">📍 Tiempo de atención en puntos de venta y tiempo en ruta, calculado solo con la ubicación del celular del chofer (Traccar Client). Una parada cuenta como visita si el camión estuvo detenido cerca del cliente al menos 5 minutos; pasar de largo o frenar menos no cuenta.</div>
+        <div class="link-box" style="font-family:inherit">📍 Tiempo de atención en puntos de venta y tiempo en ruta, calculado solo con la ubicación del celular del chofer (Traccar Client). Una parada cuenta como visita si el camión estuvo detenido cerca del cliente al menos 3 minutos; pasar de largo o frenar menos no cuenta.</div>
         <div class="toolbar" style="padding-left:0">
           <select class="filter-select" id="visModoSel" onchange="visCambiarModo()" style="max-width:110px"><option value="dia">📅 Día</option><option value="mes">🗓️ Mes</option></select>
           <input type="date" class="filter-select" id="visDia" onchange="visCargar()" style="max-width:160px">
           <input type="month" class="filter-select" id="visMes" onchange="visCargar()" style="max-width:160px;display:none">
           <button class="btn btn-secondary btn-sm" id="visHoy" onclick="document.getElementById('visDia').value=licHoyISO();visCargar()">Hoy</button>
           <select class="filter-select" id="visZona" onchange="visRender()"><option value="">Todas las zonas</option></select>
+          <select class="filter-select" id="visChofer" onchange="visRender()"><option value="">Todos los empleados</option></select>
+          <select class="filter-select" id="visEstadoSel" onchange="visRender()"><option value="">Todos los reportes</option><option value="inus">⚠️ Solo inusuales</option><option value="pend">🕓 Pendientes de revisión</option><option value="ok">✅ Marcados OK</option></select>
           <button class="btn btn-secondary" style="margin-left:auto" onclick="visProcesar()">🔄 Recalcular día</button>
           <button class="btn btn-secondary" onclick="visLimpiarViejos()">🧹 Borrar datos viejos</button>
           <button class="btn btn-secondary" onclick="visConfig()">⚙️ Configurar Traccar</button>
@@ -2539,9 +2542,16 @@
         </table></div>
         <h4 style="margin:12px 0 6px" id="visT2">Visitas detectadas</h4>
         <div class="table-wrap"><table>
-          <thead id="visHead"><tr><th>Celular de</th><th>Llegada – Salida</th><th>Min</th><th>Cliente</th><th>Zona</th><th>Tipo</th><th>Revisar</th></tr></thead>
+          <thead id="visHead"><tr><th>Celular de</th><th>Llegada – Salida</th><th>Min</th><th>Cliente</th><th>Zona</th><th>Tipo</th><th>Revisar</th><th>Revisión</th></tr></thead>
           <tbody id="visTbody"></tbody>
         </table></div>
+        <div id="visInusBox" style="display:none">
+          <h4 style="margin:12px 0 6px">⚠️ Reportes inusuales del mes</h4>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Fecha</th><th>Celular de</th><th>Llegada – Salida</th><th>Min</th><th>Cliente</th><th>Zona</th><th>Motivo</th><th>Revisión</th></tr></thead>
+            <tbody id="visInusTbody"></tbody>
+          </table></div>
+        </div>
       </div>
     </div>
 
@@ -4831,7 +4841,7 @@ const WRITE_ACTIONS = [
   'saveVehiculoDocs','getVehiculoDocFoto',
   'addMantenimiento','updateMantenimiento','deleteMantenimiento',
   'saveConfig','saveHorario','savePin','deletePin',
-  'importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas'
+  'importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','setVisitaRevision'
 ];
 
 function isLoggedIn() { return !!authToken; }
@@ -4996,7 +5006,7 @@ function handleRequest(e) {
     if (e.parameter.data) { try { body.data = JSON.parse(e.parameter.data); } catch(err) {} }
     if (e.parameter.id) body.id = e.parameter.id;
   }
-  var AUTH_REQUIRED = ['importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento'];
+  var AUTH_REQUIRED = ['setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento'];
   var result;
   try {
     if (AUTH_REQUIRED.indexOf(action) !== -1 && !validateToken(body.authToken, body.authUser)) {
@@ -5105,6 +5115,7 @@ function handleRequest(e) {
     else if (action === 'getKioskData')        result = getKioskData();
     else if (action === 'getVacacionesPublicas') result = getVacacionesPublicas();
     else if (action === 'getVisitas')          result = getVisitas(body.data);
+    else if (action === 'setVisitaRevision')   result = setVisitaRevision(body.data, body.authUser);
     else if (action === 'getVisitasConfig')    result = getVisitasConfig();
     else if (action === 'importarClientesVisitas') result = importarClientesVisitas(body.data);
     else if (action === 'procesarVisitas')     result = visProcesarAccion(body.data || {});
@@ -5119,7 +5130,7 @@ function handleRequest(e) {
 }
 
 // ═══ VISITAS A CLIENTES (Traccar Client) ═══
-var VIS_CFG = { MIN_VISITA_MIN: 5, MIN_PARADA_MIN: 2, RADIO_PARADA_M: 30, UNIR_SI_VUELVE_MIN: 3, HUECO_MAX_MIN: 10, PRECISION_MAX_M: 60, REVISAR_SI_MAS_DE_MIN: 30, RETENER_DIAS: 3 };
+var VIS_CFG = { MIN_VISITA_MIN: 3, MIN_PARADA_MIN: 2, RADIO_PARADA_M: 30, UNIR_SI_VUELVE_MIN: 3, HUECO_MAX_MIN: 10, PRECISION_MAX_M: 60, REVISAR_SI_MAS_DE_MIN: 30, RETENER_DIAS: 3 };
 var VIS_POS_H = ['id','t_ms','lat','lon','velocidad','precision','bateria'];
 var VIS_CLI_H = ['id','zona','nombre','lat','lon','radio'];
 var VIS_VIS_H = ['fecha','dispositivo','chofer','zona','cliente_id','cliente','tipo','llegada','salida','minutos','cerca_de','revisar'];
@@ -5321,6 +5332,36 @@ function visFilas(name, headers, desde, hasta) {
     var o = {}; headers.forEach(function (h, i) { o[h] = r[i]; }); return o;
   });
 }
+var VIS_REV_H = ['clave','estado','usuario','actualizado'];
+function visClave(v) { return [String(v.fecha), String(v.dispositivo), String(v.cliente_id || ''), String(v.llegada)].join('|'); }
+// Agrega a cada visita su estado de revisión (OK / PENDIENTE) guardado en la hoja VIS_REVISION
+function visConRevision(lista, desde, hasta) {
+  var m = {};
+  visHoja('VIS_REVISION', VIS_REV_H, true).getDataRange().getValues().slice(1).forEach(function (r) {
+    var f = String(r[0]).split('|')[0];
+    if (f && f >= desde && f <= hasta) m[String(r[0])] = { e: String(r[1]), u: String(r[2]) };
+  });
+  return lista.map(function (v) {
+    v.clave = visClave(v);
+    var x = m[v.clave];
+    v.estado = x ? x.e : ''; v.revisado_por = x ? x.u : '';
+    return v;
+  });
+}
+function setVisitaRevision(data, user) {
+  var clave = String((data && data.clave) || ''), estado = String((data && data.estado) || '');
+  if (!clave || (estado !== 'OK' && estado !== 'PENDIENTE')) return { error: 'Datos inválidos' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = visHoja('VIS_REVISION', VIS_REV_H, true), vals = sh.getDataRange().getValues(), fila = -1;
+    for (var i = 1; i < vals.length; i++) { if (String(vals[i][0]) === clave) { fila = i + 1; break; } }
+    var ahora = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+    var reg = [clave, estado, String(user || ''), ahora];
+    if (fila > 0) sh.getRange(fila, 1, 1, 4).setValues([reg]); else sh.appendRow(reg);
+  } finally { lock.releaseLock(); }
+  return { ok: true, estado: estado };
+}
 function getVisitas(data) {
   var tz = Session.getScriptTimeZone(), hoy = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   var desde = (data && data.desde) || hoy, hasta = (data && data.hasta) || desde;
@@ -5335,7 +5376,7 @@ function getVisitas(data) {
   }
   var cl = visHoja('VIS_CLIENTES', VIS_CLI_H).getDataRange().getValues().slice(1), zonas = [];
   cl.forEach(function (r) { if (r[1] && zonas.indexOf(String(r[1])) < 0) zonas.push(String(r[1])); });
-  return { visitas: visFilas('VIS_VISITAS', VIS_VIS_H, desde, hasta), resumen: visFilas('VIS_RESUMEN', VIS_RES_H, desde, hasta), zonas: zonas.sort(), nClientes: cl.length, pendientes: pendientes };
+  return { visitas: visConRevision(visFilas('VIS_VISITAS', VIS_VIS_H, desde, hasta), desde, hasta), resumen: visFilas('VIS_RESUMEN', VIS_RES_H, desde, hasta), zonas: zonas.sort(), nClientes: cl.length, pendientes: pendientes };
 }
 // ── Posiciones: se guardan en la hoja VIS_POSICIONES y solo se conservan los últimos días (VIS_CFG.RETENER_DIAS) ──
 function visPosDia(t0, t1) {
@@ -18767,7 +18808,7 @@ var VIS_CLIENTES_SEED = [["ALBG-001","ALEJO LEDESMA - B GOULD","DICHIARA HNOS. S
 var visData = { visitas: [], resumen: [], zonas: [], nClientes: 0 };
 TAB_NAMES.push('visitas'); TAB_ALWAYS.visitas = 1;
 var VIS_HEAD_RES_DIA = '<tr><th>Celular de</th><th>Zona</th><th>Salida</th><th>Regreso</th><th>Total jornada</th><th>En clientes</th><th>Otras paradas</th><th>En traslado</th><th>Visitas</th><th>Prom./visita</th></tr>';
-var VIS_HEAD_VIS_DIA = '<tr><th>Celular de</th><th>Llegada – Salida</th><th>Min</th><th>Cliente</th><th>Zona</th><th>Tipo</th><th>Revisar</th></tr>';
+var VIS_HEAD_VIS_DIA = '<tr><th>Celular de</th><th>Llegada – Salida</th><th>Min</th><th>Cliente</th><th>Zona</th><th>Tipo</th><th>Revisar</th><th>Revisión</th></tr>';
 TAB_RENDER.visitas = function () {
   var d = $a('visDia'); if (!d.value) d.value = licHoyISO();
   var m = $a('visMes'); if (!m.value) m.value = licHoyISO().substring(0, 7);
@@ -18799,25 +18840,48 @@ async function visCargar() {
   visData = r;
   var sel = $a('visZona'), v = sel.value;
   sel.innerHTML = '<option value="">Todas las zonas</option>' + (r.zonas || []).map(function (z) { return '<option>' + licEsc(z) + '</option>'; }).join('');
-  sel.value = v; visRender();
+  sel.value = v;
+  var sc = $a('visChofer'), cv = sc.value, ch = {};
+  (r.resumen || []).concat(r.visitas || []).forEach(function (x) { if (x.chofer) ch[x.chofer] = 1; });
+  if (cv) ch[cv] = 1;
+  sc.innerHTML = '<option value="">Todos los empleados</option>' + Object.keys(ch).sort().map(function (n) { return '<option value="' + licEsc(n) + '">' + licEsc(n) + '</option>'; }).join('');
+  sc.value = cv;
+  visRender();
+}
+function visEstado(v) { return v.revisar ? (v.estado === 'OK' ? 'OK' : 'PENDIENTE') : ''; }
+function visPasaEstado(v, f) {
+  if (f === 'inus') return !!v.revisar;
+  if (f === 'pend') return visEstado(v) === 'PENDIENTE';
+  if (f === 'ok') return visEstado(v) === 'OK';
+  return true;
+}
+function visRevCelda(v) {
+  if (!v.revisar) return '<td style="color:var(--text2)">—</td>';
+  var e = visEstado(v);
+  return '<td><select class="filter-select" style="min-width:170px;font-weight:600" data-k="' + licEsc(v.clave) + '" onchange="visSetEstado(this.dataset.k,this.value)">'
+    + '<option value="PENDIENTE"' + (e === 'PENDIENTE' ? ' selected' : '') + '>🕓 Pendiente de revisión</option>'
+    + '<option value="OK"' + (e === 'OK' ? ' selected' : '') + '>✅ OK</option></select>'
+    + (e === 'OK' && v.revisado_por ? '<div style="font-size:11px;color:var(--text2)">por ' + licEsc(v.revisado_por) + '</div>' : '') + '</td>';
 }
 function visRender() {
-  var mes = visModo() === 'mes', z = $a('visZona').value;
-  var vis = visData.visitas.filter(function (v) { return !z || v.zona === z; });
-  var res = visData.resumen.filter(function (r) { return !z || String(r.zona).indexOf(z) >= 0; });
+  var mes = visModo() === 'mes', z = $a('visZona').value, c = $a('visChofer').value, f = $a('visEstadoSel').value;
+  var vis = visData.visitas.filter(function (v) { return (!z || v.zona === z) && (!c || v.chofer === c); });
+  var res = visData.resumen.filter(function (r) { return (!z || String(r.zona).indexOf(z) >= 0) && (!c || r.chofer === c); });
   var cli = vis.filter(function (v) { return v.tipo === 'VISITA'; });
   var min = cli.reduce(function (s, v) { return s + Number(v.minutos || 0); }, 0);
-  var rev = vis.filter(function (v) { return v.revisar; }).length;
+  var pend = vis.filter(function (v) { return visEstado(v) === 'PENDIENTE'; }).length;
+  var okc = vis.filter(function (v) { return visEstado(v) === 'OK'; }).length;
   var dias = {}; res.forEach(function (r) { dias[r.fecha] = 1; });
   $a('visStats').innerHTML = !visData.nClientes ? '⚠️ Todavía no hay clientes cargados: abrí “⚙️ Configurar Traccar” y tocá “Cargar clientes”.'
-    : (mes ? '<b>' + Object.keys(dias).length + '</b> días con datos · ' : '') + '<b>' + cli.length + '</b> visitas · <b>' + min + '</b> min en clientes · promedio <b>' + (cli.length ? (Math.round(min / cli.length * 10) / 10) : 0) + '</b> min/visita · <b>' + rev + '</b> para revisar · ' + visData.nClientes + ' clientes cargados';
+    : (c ? '👤 <b>' + licEsc(c) + '</b> · ' : '') + (mes ? '<b>' + Object.keys(dias).length + '</b> días con datos · ' : '') + '<b>' + cli.length + '</b> visitas · <b>' + min + '</b> min en clientes · promedio <b>' + (cli.length ? (Math.round(min / cli.length * 10) / 10) : 0) + '</b> min/visita · <b>' + pend + '</b> inusuales pendientes de revisión' + (okc ? ' · ' + okc + ' marcados OK' : '') + ' · ' + visData.nClientes + ' clientes cargados';
   var td = function (x) { return '<td>' + licEsc(String(x == null ? '' : x)) + '</td>'; };
-  var fmt = function (f) { return String(f).split('-').reverse().join('/'); };
+  var fmt = function (fe) { return String(fe).split('-').reverse().join('/'); };
   var h = function (m) { return (m / 60).toFixed(1) + ' h'; };
+  var pr = function (cc, v) { return v ? Math.round(cc / v * 10) / 10 : 0; };
+  var cls = function (v) { var e = visEstado(v); return e === 'PENDIENTE' ? ' class="vis-pend"' : (e === 'OK' ? ' class="vis-ok"' : ''); };
   if (mes) {
-    $a('visT1').textContent = 'Resumen del mes por celular'; $a('visT2').textContent = 'Resumen por día';
+    $a('visT1').textContent = 'Resumen del mes por celular';
     $a('visResHead').innerHTML = '<tr><th>Celular de</th><th>Días</th><th>Visitas</th><th>Visitas por día</th><th>Min en clientes</th><th>Prom. min/visita</th><th>Total jornada</th><th>En traslado</th></tr>';
-    $a('visHead').innerHTML = '<tr><th>Fecha</th><th>Celulares</th><th>Visitas</th><th>Min en clientes</th><th>Prom. min/visita</th><th>Total jornada</th></tr>';
     var g = {}, d = {};
     res.forEach(function (r) {
       var a = g[r.chofer] = g[r.chofer] || { n: 0, v: 0, c: 0, t: 0, tr: 0 };
@@ -18825,27 +18889,52 @@ function visRender() {
       var b = d[r.fecha] = d[r.fecha] || { n: 0, v: 0, c: 0, t: 0 };
       b.n++; b.v += +r.visitas || 0; b.c += +r.clientes || 0; b.t += +r.total || 0;
     });
-    var pr = function (c, v) { return v ? Math.round(c / v * 10) / 10 : 0; };
     $a('visResTbody').innerHTML = Object.keys(g).sort().map(function (k) {
       var a = g[k];
       return '<tr>' + td(k) + td(a.n) + td(a.v) + td(Math.round(a.v / a.n * 10) / 10) + td(a.c) + td(pr(a.c, a.v)) + td(h(a.t)) + td(a.tr + ' min') + '</tr>';
     }).join('') || '<tr><td colspan="8" style="text-align:center;padding:14px">Sin posiciones registradas en este mes.</td></tr>';
-    $a('visTbody').innerHTML = Object.keys(d).sort().map(function (k) {
-      var b = d[k];
-      return '<tr>' + td(fmt(k)) + td(b.n) + td(b.v) + td(b.c) + td(pr(b.c, b.v)) + td(h(b.t)) + '</tr>';
-    }).join('') || '<tr><td colspan="6" style="text-align:center;padding:14px">Sin datos.</td></tr>';
+    if (c) {
+      $a('visT2').textContent = 'Reportes de ' + c + ' por día';
+      $a('visHead').innerHTML = '<tr><th>Fecha</th><th>Zona</th><th>Salida</th><th>Regreso</th><th>Total jornada</th><th>En clientes</th><th>Visitas</th><th>Prom. min/visita</th></tr>';
+      $a('visTbody').innerHTML = res.slice().sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); }).map(function (r) {
+        return '<tr>' + td(fmt(r.fecha)) + td(r.zona) + td(r.salida) + td(r.regreso) + td(h(+r.total || 0)) + td(r.clientes + ' min') + td(r.visitas) + td(r.prom) + '</tr>';
+      }).join('') || '<tr><td colspan="8" style="text-align:center;padding:14px">Sin datos.</td></tr>';
+    } else {
+      $a('visT2').textContent = 'Resumen por día';
+      $a('visHead').innerHTML = '<tr><th>Fecha</th><th>Celulares</th><th>Visitas</th><th>Min en clientes</th><th>Prom. min/visita</th><th>Total jornada</th></tr>';
+      $a('visTbody').innerHTML = Object.keys(d).sort().map(function (k) {
+        var b = d[k];
+        return '<tr>' + td(fmt(k)) + td(b.n) + td(b.v) + td(b.c) + td(pr(b.c, b.v)) + td(h(b.t)) + '</tr>';
+      }).join('') || '<tr><td colspan="6" style="text-align:center;padding:14px">Sin datos.</td></tr>';
+    }
+    var inus = vis.filter(function (v) { return v.revisar && visPasaEstado(v, f || 'inus'); })
+      .sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)) || String(a.chofer).localeCompare(String(b.chofer)) || String(a.llegada).localeCompare(String(b.llegada)); });
+    $a('visInusBox').style.display = '';
+    $a('visInusTbody').innerHTML = inus.map(function (v) {
+      return '<tr' + cls(v) + '>' + td(fmt(v.fecha)) + td(v.chofer) + td(v.llegada + ' – ' + v.salida) + td(v.minutos) + '<td>' + licEsc(v.cliente) + '</td>' + td(v.zona) + td('⚠️ ' + v.revisar) + visRevCelda(v) + '</tr>';
+    }).join('') || '<tr><td colspan="8" style="text-align:center;padding:14px">Sin reportes inusuales con este filtro.</td></tr>';
     return;
   }
+  $a('visInusBox').style.display = 'none';
   $a('visT1').textContent = 'Resumen por celular (minutos)'; $a('visT2').textContent = 'Visitas detectadas';
   $a('visResHead').innerHTML = VIS_HEAD_RES_DIA; $a('visHead').innerHTML = VIS_HEAD_VIS_DIA;
   $a('visResTbody').innerHTML = res.map(function (r) {
     return '<tr>' + td(r.chofer) + td(r.zona) + td(r.salida) + td(r.regreso) + td(r.total) + td(r.clientes) + td(r.otras) + td(r.traslado) + td(r.visitas) + td(r.prom) + '</tr>';
   }).join('') || '<tr><td colspan="10" style="text-align:center;padding:14px">Sin posiciones registradas para este día.</td></tr>';
-  vis.sort(function (a, b) { return String(a.chofer).localeCompare(String(b.chofer)) || String(a.llegada).localeCompare(String(b.llegada)); });
-  $a('visTbody').innerHTML = vis.map(function (v) {
+  var lista = vis.filter(function (v) { return visPasaEstado(v, f); });
+  lista.sort(function (a, b) { return String(a.chofer).localeCompare(String(b.chofer)) || String(a.llegada).localeCompare(String(b.llegada)); });
+  $a('visTbody').innerHTML = lista.map(function (v) {
     var cerca = v.cerca_de ? '<div style="font-size:11px;color:var(--text2)">También cerca de: ' + licEsc(v.cerca_de) + '</div>' : '';
-    return '<tr>' + td(v.chofer) + td(v.llegada + ' – ' + v.salida) + td(v.minutos) + '<td>' + licEsc(v.cliente) + cerca + '</td>' + td(v.zona) + td(v.tipo) + td(v.revisar) + '</tr>';
-  }).join('') || '<tr><td colspan="7" style="text-align:center;padding:14px">Sin visitas detectadas.</td></tr>';
+    return '<tr' + cls(v) + '>' + td(v.chofer) + td(v.llegada + ' – ' + v.salida) + td(v.minutos) + '<td>' + licEsc(v.cliente) + cerca + '</td>' + td(v.zona) + td(v.tipo) + td(v.revisar ? '⚠️ ' + v.revisar : '') + visRevCelda(v) + '</tr>';
+  }).join('') || '<tr><td colspan="8" style="text-align:center;padding:14px">Sin visitas detectadas.</td></tr>';
+}
+async function visSetEstado(k, estado) {
+  var r = await apiCall('setVisitaRevision', { data: { clave: k, estado: estado } });
+  if (r && !r.error) {
+    visData.visitas.forEach(function (v) { if (v.clave === k) { v.estado = estado; v.revisado_por = (typeof authUser !== 'undefined' && authUser) ? authUser : ''; } });
+    showToast(estado === 'OK' ? 'Marcado como OK ✓' : 'Vuelve a pendiente de revisión', 'success');
+  } else showToast((r && r.error) || 'No se pudo guardar', 'error');
+  visRender();
 }
 async function visProcesar() {
   var rg = visRango();
