@@ -5130,7 +5130,7 @@ function handleRequest(e) {
 }
 
 // ═══ VISITAS A CLIENTES (Traccar Client) ═══
-var VIS_CFG = { MIN_VISITA_MIN: 3, MIN_PARADA_MIN: 2, RADIO_PARADA_M: 30, UNIR_SI_VUELVE_MIN: 3, HUECO_MAX_MIN: 10, PRECISION_MAX_M: 60, REVISAR_SI_MAS_DE_MIN: 30, RETENER_DIAS: 3 };
+var VIS_CFG = { CERCANO_MAX_M: 500, RADIO_CLIENTE_M: 100, AMBIGUO_DIF_M: 30, MIN_VISITA_MIN: 3, MIN_PARADA_MIN: 2, RADIO_PARADA_M: 30, UNIR_SI_VUELVE_MIN: 3, HUECO_MAX_MIN: 10, PRECISION_MAX_M: 60, REVISAR_SI_MAS_DE_MIN: 30, RETENER_DIAS: 3 };
 var VIS_POS_H = ['id','t_ms','lat','lon','velocidad','precision','bateria'];
 var VIS_CLI_H = ['id','zona','nombre','lat','lon','radio'];
 var VIS_VIS_H = ['fecha','dispositivo','chofer','zona','cliente_id','cliente','tipo','llegada','salida','minutos','cerca_de','revisar'];
@@ -5176,9 +5176,18 @@ function visParadas(pts, cfg) {
 function visDetectar(pts, clientes, cfg) {
   var res = visParadas(pts, cfg).map(function (p) {
     var cand = [];
-    clientes.forEach(function (c) { var d = visDist(p.lat, p.lon, c.lat, c.lon); if (d <= (c.radio || 50)) cand.push({ c: c, d: d }); });
+    clientes.forEach(function (c) { var d = visDist(p.lat, p.lon, c.lat, c.lon); if (d <= (Math.max(c.radio || 0, cfg.RADIO_CLIENTE_M || 0) || 50)) cand.push({ c: c, d: d }); });
     cand.sort(function (a, b) { return a.d - b.d; });
-    return { ini: p.ini, fin: p.fin, cliente: cand.length ? cand[0].c : null, otros: cand.slice(1, 4).map(function (x) { return x.c.nombre; }) };
+    var mejor = cand.length ? cand[0] : null;
+    // Solo se avisa 'también cerca de' si el otro cliente está casi tan cerca como el elegido (ambiguo de verdad)
+    var otros = mejor ? cand.slice(1, 4).filter(function (x) { return x.d - mejor.d <= cfg.AMBIGUO_DIF_M; }).map(function (x) { return x.c.nombre; }) : [];
+    // Parada sin cliente: se informa el cliente más cercano y a cuántos metros, para decidir si conviene agrandar el radio
+    if (!mejor) {
+      var cerc = null;
+      clientes.forEach(function (c) { var d = visDist(p.lat, p.lon, c.lat, c.lon); if (!cerc || d < cerc.d) cerc = { c: c, d: d }; });
+      if (cerc && cerc.d <= (cfg.CERCANO_MAX_M || 500)) otros = [cerc.c.nombre + ' (a ' + Math.round(cerc.d) + ' m)'];
+    }
+    return { ini: p.ini, fin: p.fin, cliente: mejor ? mejor.c : null, otros: otros };
   });
   var un = [];
   res.forEach(function (v) {
@@ -18954,7 +18963,7 @@ function visRender() {
   var lista = vis.filter(function (v) { return visPasaEstado(v, f); });
   lista.sort(function (a, b) { return String(a.chofer).localeCompare(String(b.chofer)) || String(a.llegada).localeCompare(String(b.llegada)); });
   $a('visTbody').innerHTML = lista.map(function (v) {
-    var cerca = v.cerca_de ? '<div style="font-size:11px;color:var(--text2)">También cerca de: ' + licEsc(v.cerca_de) + '</div>' : '';
+    var cerca = v.cerca_de ? '<div style="font-size:11px;color:var(--text2)">' + (v.tipo === 'OTRA PARADA' ? 'Cliente más cercano: ' : 'También cerca de: ') + licEsc(v.cerca_de) + '</div>' : '';
     return '<tr' + cls(v) + '>' + td(v.chofer) + td(v.llegada + ' – ' + v.salida) + td(v.minutos) + '<td>' + licEsc(v.cliente) + cerca + '</td>' + td(v.zona) + td(v.tipo) + td(v.revisar ? '⚠️ ' + v.revisar : '') + visRevCelda(v) + '</tr>';
   }).join('') || '<tr><td colspan="8" style="text-align:center;padding:14px">Sin visitas detectadas.</td></tr>';
 }
