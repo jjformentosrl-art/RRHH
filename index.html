@@ -2535,7 +2535,7 @@
         </div>
         <div class="link-box" id="visCfgBox" style="display:none;font-family:inherit"></div>
         <div class="link-box" id="visStats" style="font-family:inherit"></div>
-        <h4 style="margin:12px 0 6px" id="visT1">Resumen por celular (minutos)</h4>
+        <h4 style="margin:12px 0 6px" id="visT1">Resumen por celular</h4>
         <div class="table-wrap"><table>
           <thead id="visResHead"><tr><th>Celular de</th><th>Zona</th><th>Salida</th><th>Regreso</th><th>Total jornada</th><th>En clientes</th><th>Otras paradas</th><th>En traslado</th><th>Visitas</th><th>Prom./visita</th></tr></thead>
           <tbody id="visResTbody"></tbody>
@@ -5334,7 +5334,7 @@ function visFilas(name, headers, desde, hasta) {
 }
 var VIS_REV_H = ['clave','estado','usuario','actualizado'];
 function visClave(v) { return [String(v.fecha), String(v.dispositivo), String(v.cliente_id || ''), String(v.llegada)].join('|'); }
-// Agrega a cada visita su estado de revisión (OK / PENDIENTE) guardado en la hoja VIS_REVISION
+// Agrega a cada visita su estado de revisión (OK / PENDIENTE) guardado en la hoja VIS_REVISION. Las marcadas ELIMINADO no se devuelven.
 function visConRevision(lista, desde, hasta) {
   var m = {};
   visHoja('VIS_REVISION', VIS_REV_H, true).getDataRange().getValues().slice(1).forEach(function (r) {
@@ -5346,11 +5346,11 @@ function visConRevision(lista, desde, hasta) {
     var x = m[v.clave];
     v.estado = x ? x.e : ''; v.revisado_por = x ? x.u : '';
     return v;
-  });
+  }).filter(function (v) { return v.estado !== 'ELIMINADO'; });
 }
 function setVisitaRevision(data, user) {
   var clave = String((data && data.clave) || ''), estado = String((data && data.estado) || '');
-  if (!clave || (estado !== 'OK' && estado !== 'PENDIENTE')) return { error: 'Datos inválidos' };
+  if (!clave || (estado !== 'OK' && estado !== 'PENDIENTE' && estado !== 'ELIMINADO')) return { error: 'Datos inválidos' };
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -18848,6 +18848,12 @@ async function visCargar() {
   sc.value = cv;
   visRender();
 }
+function visDur(m) {
+  m = Number(m); if (isNaN(m)) return '';
+  if (m < 60) return (Math.round(m * 10) / 10) + ' min';
+  var t = Math.round(m), hh = Math.floor(t / 60), mm = t % 60;
+  return hh + ' hs' + (mm ? ' ' + mm + ' min' : '');
+}
 function visEstado(v) { return v.revisar ? (v.estado === 'OK' ? 'OK' : 'PENDIENTE') : ''; }
 function visPasaEstado(v, f) {
   if (f === 'inus') return !!v.revisar;
@@ -18858,9 +18864,10 @@ function visPasaEstado(v, f) {
 function visRevCelda(v) {
   if (!v.revisar) return '<td style="color:var(--text2)">—</td>';
   var e = visEstado(v);
-  return '<td><select class="filter-select" style="min-width:170px;font-weight:600" data-k="' + licEsc(v.clave) + '" onchange="visSetEstado(this.dataset.k,this.value)">'
+  var borrar = v.tipo === 'OTRA PARADA' ? '<button class="btn btn-secondary btn-sm" title="Borrar este registro" data-k="' + licEsc(v.clave) + '" onclick="visBorrar(this.dataset.k)">🗑️ Borrar</button>' : '';
+  return '<td><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><select class="filter-select" style="min-width:170px;font-weight:600" data-k="' + licEsc(v.clave) + '" onchange="visSetEstado(this.dataset.k,this.value)">'
     + '<option value="PENDIENTE"' + (e === 'PENDIENTE' ? ' selected' : '') + '>🕓 Pendiente de revisión</option>'
-    + '<option value="OK"' + (e === 'OK' ? ' selected' : '') + '>✅ OK</option></select>'
+    + '<option value="OK"' + (e === 'OK' ? ' selected' : '') + '>✅ OK</option></select>' + borrar + '</div>'
     + (e === 'OK' && v.revisado_por ? '<div style="font-size:11px;color:var(--text2)">por ' + licEsc(v.revisado_por) + '</div>' : '') + '</td>';
 }
 function visRender() {
@@ -18916,10 +18923,10 @@ function visRender() {
     return;
   }
   $a('visInusBox').style.display = 'none';
-  $a('visT1').textContent = 'Resumen por celular (minutos)'; $a('visT2').textContent = 'Visitas detectadas';
+  $a('visT1').textContent = 'Resumen por celular'; $a('visT2').textContent = 'Visitas detectadas';
   $a('visResHead').innerHTML = VIS_HEAD_RES_DIA; $a('visHead').innerHTML = VIS_HEAD_VIS_DIA;
   $a('visResTbody').innerHTML = res.map(function (r) {
-    return '<tr>' + td(r.chofer) + td(r.zona) + td(r.salida) + td(r.regreso) + td(r.total) + td(r.clientes) + td(r.otras) + td(r.traslado) + td(r.visitas) + td(r.prom) + '</tr>';
+    return '<tr>' + td(r.chofer) + td(r.zona) + td(r.salida) + td(r.regreso) + td(visDur(r.total)) + td(visDur(r.clientes)) + td(visDur(r.otras)) + td(visDur(r.traslado)) + td(r.visitas) + td(visDur(r.prom)) + '</tr>';
   }).join('') || '<tr><td colspan="10" style="text-align:center;padding:14px">Sin posiciones registradas para este día.</td></tr>';
   var lista = vis.filter(function (v) { return visPasaEstado(v, f); });
   lista.sort(function (a, b) { return String(a.chofer).localeCompare(String(b.chofer)) || String(a.llegada).localeCompare(String(b.llegada)); });
@@ -18934,6 +18941,15 @@ async function visSetEstado(k, estado) {
     visData.visitas.forEach(function (v) { if (v.clave === k) { v.estado = estado; v.revisado_por = (typeof authUser !== 'undefined' && authUser) ? authUser : ''; } });
     showToast(estado === 'OK' ? 'Marcado como OK ✓' : 'Vuelve a pendiente de revisión', 'success');
   } else showToast((r && r.error) || 'No se pudo guardar', 'error');
+  visRender();
+}
+async function visBorrar(k) {
+  if (!confirm('¿Borrar este registro? Se elimina de la lista de visitas y de los reportes inusuales.')) return;
+  var r = await apiCall('setVisitaRevision', { data: { clave: k, estado: 'ELIMINADO' } });
+  if (r && !r.error) {
+    visData.visitas = visData.visitas.filter(function (v) { return v.clave !== k; });
+    showToast('Registro borrado ✓', 'success');
+  } else showToast((r && r.error) || 'No se pudo borrar', 'error');
   visRender();
 }
 async function visProcesar() {
