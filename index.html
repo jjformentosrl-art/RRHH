@@ -5334,7 +5334,7 @@ function visFilas(name, headers, desde, hasta) {
 }
 var VIS_REV_H = ['clave','estado','usuario','actualizado'];
 function visClave(v) { return [String(v.fecha), String(v.dispositivo), String(v.cliente_id || ''), String(v.llegada)].join('|'); }
-// Agrega a cada visita su estado de revisión (OK / PENDIENTE) guardado en la hoja VIS_REVISION. Las marcadas ELIMINADO no se devuelven.
+// Agrega a cada visita su estado de revisión (OK / PENDIENTE) guardado en la hoja VIS_REVISION. Las marcadas ELIMINADO se descuentan en getVisitas.
 function visConRevision(lista, desde, hasta) {
   var m = {};
   visHoja('VIS_REVISION', VIS_REV_H, true).getDataRange().getValues().slice(1).forEach(function (r) {
@@ -5346,7 +5346,7 @@ function visConRevision(lista, desde, hasta) {
     var x = m[v.clave];
     v.estado = x ? x.e : ''; v.revisado_por = x ? x.u : '';
     return v;
-  }).filter(function (v) { return v.estado !== 'ELIMINADO'; });
+  });
 }
 function setVisitaRevision(data, user) {
   var clave = String((data && data.clave) || ''), estado = String((data && data.estado) || '');
@@ -5362,6 +5362,26 @@ function setVisitaRevision(data, user) {
   } finally { lock.releaseLock(); }
   return { ok: true, estado: estado };
 }
+// Descuenta del resumen por celular los registros borrados (ELIMINADO) como si nunca hubieran existido: minutos de la parada, total de la jornada y visitas; el traslado queda igual y el promedio se recalcula
+function visAjustarResumen(res, elim) {
+  var tocados = [];
+  elim.forEach(function (v) {
+    res.forEach(function (r) {
+      if (String(r.fecha) !== String(v.fecha) || String(r.dispositivo) !== String(v.dispositivo)) return;
+      var m = Number(v.minutos) || 0;
+      r.clientes = Number(r.clientes) || 0; r.otras = Number(r.otras) || 0; r.visitas = Number(r.visitas) || 0;
+      if (v.tipo === 'VISITA') { r.clientes = Math.max(0, r.clientes - m); r.visitas = Math.max(0, r.visitas - 1); }
+      else r.otras = Math.max(0, r.otras - m);
+      r.total = Math.max(0, (Number(r.total) || 0) - m);
+      if (tocados.indexOf(r) < 0) tocados.push(r);
+    });
+  });
+  tocados.forEach(function (r) {
+    r.traslado = Math.max(0, (Number(r.total) || 0) - r.clientes - r.otras);
+    r.prom = r.visitas ? Math.round(r.clientes / r.visitas) : 0;
+  });
+  return res;
+}
 function getVisitas(data) {
   var tz = Session.getScriptTimeZone(), hoy = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   var desde = (data && data.desde) || hoy, hasta = (data && data.hasta) || desde;
@@ -5376,7 +5396,10 @@ function getVisitas(data) {
   }
   var cl = visHoja('VIS_CLIENTES', VIS_CLI_H).getDataRange().getValues().slice(1), zonas = [];
   cl.forEach(function (r) { if (r[1] && zonas.indexOf(String(r[1])) < 0) zonas.push(String(r[1])); });
-  return { visitas: visConRevision(visFilas('VIS_VISITAS', VIS_VIS_H, desde, hasta), desde, hasta), resumen: visFilas('VIS_RESUMEN', VIS_RES_H, desde, hasta), zonas: zonas.sort(), nClientes: cl.length, pendientes: pendientes };
+  var todas = visConRevision(visFilas('VIS_VISITAS', VIS_VIS_H, desde, hasta), desde, hasta);
+  var elim = todas.filter(function (v) { return v.estado === 'ELIMINADO'; });
+  var vivas = todas.filter(function (v) { return v.estado !== 'ELIMINADO'; });
+  return { visitas: vivas, resumen: visAjustarResumen(visFilas('VIS_RESUMEN', VIS_RES_H, desde, hasta), elim), zonas: zonas.sort(), nClientes: cl.length, pendientes: pendientes };
 }
 // ── Posiciones: se guardan en la hoja VIS_POSICIONES y solo se conservan los últimos días (VIS_CFG.RETENER_DIAS) ──
 function visPosDia(t0, t1) {
@@ -18947,10 +18970,9 @@ async function visBorrar(k) {
   if (!confirm('¿Borrar este registro? Se elimina de la lista de visitas y de los reportes inusuales.')) return;
   var r = await apiCall('setVisitaRevision', { data: { clave: k, estado: 'ELIMINADO' } });
   if (r && !r.error) {
-    visData.visitas = visData.visitas.filter(function (v) { return v.clave !== k; });
     showToast('Registro borrado ✓', 'success');
-  } else showToast((r && r.error) || 'No se pudo borrar', 'error');
-  visRender();
+    visCargar();
+  } else { showToast((r && r.error) || 'No se pudo borrar', 'error'); visRender(); }
 }
 async function visProcesar() {
   var rg = visRango();
