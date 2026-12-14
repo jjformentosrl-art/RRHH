@@ -6198,12 +6198,12 @@ function generarEncuestaCap(data) {
   if (isNaN(n)) n = 5;
   n = Math.max(1, Math.min(12, n));
   var prompt = 'Sos capacitador en una empresa de distribución y depósito de Argentina. Armá una encuesta de conocimientos con ' + n +
-    ' preguntas de opción múltiple para comprobar si el personal entendió esta capacitación.\n\nTema: ' + tema +
-    (detalle ? '\n\nContenido / puntos clave de la capacitación (basá las preguntas en esto):\n' + detalle : '') +
-    '\n\nReglas:\n- Español claro y simple, para personal operativo.\n- Cada pregunta con exactamente 3 opciones; una sola correcta; las incorrectas deben ser creíbles pero claramente erróneas.\n' +
-    '- Preguntas concretas y prácticas del trabajo diario. Nada de "todas las anteriores" ni "ninguna de las anteriores".\n' +
-    (detalle ? '' : '- Como no hay contenido detallado, usá solo buenas prácticas ampliamente aceptadas sobre el tema.\n') +
-    '\nRespondé SOLO con JSON válido, sin texto extra ni markdown, con este formato:\n{"preguntas":[{"p":"texto de la pregunta","o":["opción 1","opción 2","opción 3"],"c":0}]}\n' +
+    ' preguntas de opción múltiple para comprobar si el personal entendió esta capacitación.\\n\\nTema: ' + tema +
+    (detalle ? '\\n\\nContenido / puntos clave de la capacitación (basá las preguntas en esto):\\n' + detalle : '') +
+    '\\n\\nReglas:\\n- Español claro y simple, para personal operativo.\\n- Cada pregunta con exactamente 3 opciones; una sola correcta; las incorrectas deben ser creíbles pero claramente erróneas.\\n' +
+    '- Preguntas concretas y prácticas del trabajo diario. Nada de "todas las anteriores" ni "ninguna de las anteriores".\\n' +
+    (detalle ? '' : '- Como no hay contenido detallado, usá solo buenas prácticas ampliamente aceptadas sobre el tema.\\n') +
+    '\\nRespondé SOLO con JSON válido, sin texto extra ni markdown, con este formato:\\n{"preguntas":[{"p":"texto de la pregunta","o":["opción 1","opción 2","opción 3"],"c":0}]}\\n' +
     'donde "c" es el índice (empezando en 0) de la opción correcta.';
   var res;
   try {
