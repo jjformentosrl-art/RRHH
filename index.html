@@ -672,6 +672,22 @@
   .cap-emps label.auto { color: var(--text3); }
   .cap-bar { height: 8px; border-radius: 6px; background: var(--surface2); overflow: hidden; min-width: 60px; }
   .cap-bar > i { display: block; height: 100%; background: var(--success); }
+  /* Encuesta de conocimientos */
+  .cqe-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-top: 10px; background: var(--surface); }
+  .cqe-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 700; font-size: 13px; }
+  .cqe-card input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 13px; background: var(--surface); color: var(--text); box-sizing: border-box; }
+  .cqe-opt { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .cqe-opt input[type=radio] { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--success); }
+  .cqe-hint { font-size: 11px; color: var(--text3); margin-top: 6px; }
+  .cq-box { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--border); text-align: left; }
+  .cq-box h3 { font-size: 16px; margin-bottom: 2px; }
+  .cq-q { margin-top: 14px; }
+  .cq-t { font-size: 14px; font-weight: 700; margin-bottom: 6px; color: var(--text); }
+  .cq-opt { display: block; width: 100%; text-align: left; margin-top: 6px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 14px; font-family: inherit; cursor: pointer; }
+  .cq-opt.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .cq-prog { font-size: 12px; font-weight: 600; color: var(--text2); text-align: center; margin-top: 12px; }
+  .cq-res { text-align: center; padding: 16px 10px; border-radius: 12px; background: var(--surface2); }
+  .cq-res b { display: block; font-size: 30px; margin: 4px 0; }
 
 
   /* ═══ SEGURIDAD E HIGIENE: CONTROL DE RACKS Y EQUIPOS DE MANIPULEO ═══ */
@@ -2049,6 +2065,7 @@
                 <th>No asistió</th>
                 <th>Pendientes</th>
                 <th>% asistencia</th>
+                <th>Nota encuesta</th>
                 <th>Detalle</th>
               </tr>
             </thead>
@@ -3066,6 +3083,7 @@
     </div>
     <div id="capPubEstado"></div>
     <button class="kiosk-btn entrada" id="capPubBtn" style="display:none" onclick="capPubMarcar()">✅ MARCAR ASISTENCIA</button>
+    <div id="capPubQuiz" class="cq-box" style="display:none"></div>
   </div>
 </div>
 <div class="limp-overlay" id="limpConfirm">
@@ -4278,6 +4296,43 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="capEncModal">
+  <div class="modal" style="width:760px">
+    <div class="modal-header">
+      <span class="modal-title" id="capEncTitle">📝 Encuesta de conocimientos</span>
+      <button class="modal-close" onclick="closeCapEnc()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="link-box" style="font-family:inherit;margin-bottom:12px">📝 Cada empleado responde estas preguntas desde el celular después de marcar su asistencia. La nota queda en el registro de asistencias. Podés generar las preguntas automáticamente con IA o cargarlas a mano (y editar las generadas antes de guardar).</div>
+      <div class="form-grid">
+        <div class="form-group full">
+          <label>Tema a evaluar</label>
+          <input type="text" id="capenc_tema" placeholder="Ej: Manejo seguro de autoelevadores">
+        </div>
+        <div class="form-group full">
+          <label>Puntos clave o contenido de la capacitación (opcional — mejora mucho las preguntas)</label>
+          <textarea id="capenc_detalle" rows="3" maxlength="1500" placeholder="Ej: velocidad máxima 10 km/h, uso de cinturón, no transportar personas, revisión diaria antes de usar..." style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:13px;background:var(--surface);color:var(--text);box-sizing:border-box"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Cantidad de preguntas a generar</label>
+          <select id="capenc_cant" class="filter-select"><option value="3">3</option><option value="5" selected>5</option><option value="8">8</option><option value="10">10</option></select>
+        </div>
+        <div class="form-group" style="align-self:end">
+          <button class="btn btn-primary" id="capEncGenBtn" onclick="capEncGenerar()">✨ Generar preguntas con IA</button>
+        </div>
+      </div>
+      <div id="capEncMsg"></div>
+      <div id="capEncLista"></div>
+      <div style="margin-top:12px"><button class="btn btn-secondary" onclick="capEncAgregar()">+ Agregar pregunta manual</button></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeCapEnc()">Cancelar</button>
+      <button class="btn btn-secondary" onclick="capEncQuitar()">🗑️ Quitar encuesta</button>
+      <button class="btn btn-primary" onclick="capEncGuardar()">💾 Guardar encuesta</button>
+    </div>
+  </div>
+</div>
+
 <!-- ENTREGA ROPA: MODAL ENTREGA -->
 <div class="modal-overlay" id="ropaEntregaModal">
   <div class="modal" style="width:580px">
@@ -4832,7 +4887,7 @@ const WRITE_ACTIONS = [
   'addRopaEntrega','updateRopaEntrega','deleteRopaEntrega',
   'addRopaIngreso','updateRopaIngreso','deleteRopaIngreso',
   'addLimpiezaManual','deleteLimpieza',
-  'addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia',
+  'addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap',
   'addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan',
   'deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos',
   'addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos',
@@ -5006,7 +5061,7 @@ function handleRequest(e) {
     if (e.parameter.data) { try { body.data = JSON.parse(e.parameter.data); } catch(err) {} }
     if (e.parameter.id) body.id = e.parameter.id;
   }
-  var AUTH_REQUIRED = ['setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento'];
+  var AUTH_REQUIRED = ['setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento'];
   var result;
   try {
     if (AUTH_REQUIRED.indexOf(action) !== -1 && !validateToken(body.authToken, body.authUser)) {
@@ -5059,7 +5114,9 @@ function handleRequest(e) {
     else if (action === 'addLimpiezaManual')   result = guardarLimpieza(body.data, 'Manual');
     else if (action === 'deleteLimpieza')      result = deleteRow('LIMPIEZA', body.id);
     else if (action === 'addCapacitacion')     result = addCapacitacion(body.data);
-    else if (action === 'updateCapacitacion')  result = updateRow('CAPACITACIONES', body.id, body.data);
+    else if (action === 'updateCapacitacion')  result = updateCapacitacion(body.id, body.data);
+    else if (action === 'generarEncuestaCap')  result = generarEncuestaCap(body.data);
+    else if (action === 'addCapRespuestas')    result = addCapRespuestas(body.data);
     else if (action === 'deleteCapacitacion')  result = deleteCapacitacion(body.id);
     else if (action === 'getCapacitacionKiosk') result = getCapacitacionKiosk(body.data);
     else if (action === 'addCapAsistencia')    result = addCapAsistencia(body.data);
@@ -5560,7 +5617,7 @@ function getAllData() {
   var lmSheet = getOrCreateSheet('LIMPIEZA', LIMPIEZA_HEADERS);
   var capSheet = getOrCreateSheet('CAPACITACIONES', CAP_HEADERS);
   ensureColumns(capSheet, ['profesional']); // migración: agrega la columna a la hoja ya existente
-  var capAsSheet = getOrCreateSheet('CAPACITACIONES_ASIST', CAPASIS_HEADERS);
+  var capAsSheet = capAsisSheet();
   var audSheet = getOrCreateSheet('AUDITORIAS', audHeaders());
   var audPlanSheet = getOrCreateSheet('AUDITORIAS_PLAN', AUDPLAN_HEADERS);
   var rkCtrlSheet = sgSheet('RACKS_CONTROLES', RACK_CTRL_HEADERS);
@@ -6080,17 +6137,17 @@ function guardarLimpieza(data, origen) {
 }
 
 // ─── CAPACITACIONES (plan anual + asistencia por enlace) ───
-var CAP_HEADERS = ['nombre','fecha_programada','fecha_realizada','estado','puestos','empleados','observaciones','profesional'];
-var CAPASIS_HEADERS = ['capacitacion_id','empleado','fecha','hora','origen'];
+var CAP_HEADERS = ['nombre','fecha_programada','fecha_realizada','estado','puestos','empleados','observaciones','profesional','encuesta'];
+var CAPASIS_HEADERS = ['capacitacion_id','empleado','fecha','hora','origen','puntaje','aciertos','total_preg','respuestas'];
 var CAP_NOMINA_HEADERS = ['nombre','genero','cuil','dni','tel','localidad','nacimiento','edad','art','alta','antiguedad','sector'];
 
 function addCapacitacion(data) {
-  ensureColumns(getOrCreateSheet('CAPACITACIONES', CAP_HEADERS), ['profesional']);
+  ensureColumns(getOrCreateSheet('CAPACITACIONES', CAP_HEADERS), ['profesional','encuesta']);
   return addRow('CAPACITACIONES', data);
 }
 
 function deleteCapacitacion(id) {
-  var sh = getOrCreateSheet('CAPACITACIONES_ASIST', CAPASIS_HEADERS);
+  var sh = capAsisSheet();
   var rows = sh.getDataRange().getValues();
   for (var i = rows.length - 1; i >= 1; i--) {
     if (String(rows[i][1]) === String(id)) sh.deleteRow(i + 1);
@@ -6104,6 +6161,121 @@ function capBuscar(id) {
   return sheetToJson(sh).filter(function(c) { return String(c.__ID__) === String(id); })[0] || null;
 }
 
+// ─── ENCUESTA DE CONOCIMIENTOS DE CAPACITACIONES ───
+// Las preguntas se guardan como JSON en la columna "encuesta" de CAPACITACIONES: [{p:"pregunta", o:["a","b","c"], c:0}]
+// (c = índice de la opción correcta). El celular nunca recibe la respuesta correcta: la nota se calcula acá.
+// Para generar preguntas con IA: Apps Script > Configuración del proyecto > Propiedades del script > ANTHROPIC_API_KEY
+var CAP_ENC_MODEL = 'claude-sonnet-5-5';
+
+function capAsisSheet() {
+  var sh = getOrCreateSheet('CAPACITACIONES_ASIST', CAPASIS_HEADERS);
+  ensureColumns(sh, ['puntaje','aciertos','total_preg','respuestas']);
+  return sh;
+}
+
+function updateCapacitacion(id, data) {
+  ensureColumns(getOrCreateSheet('CAPACITACIONES', CAP_HEADERS), ['profesional','encuesta']);
+  return updateRow('CAPACITACIONES', id, data);
+}
+
+function capEncuestaDe(cap) {
+  var arr = [];
+  try { arr = JSON.parse(String(cap.encuesta || '[]')); } catch (e) { arr = []; }
+  if (!Array.isArray(arr)) return [];
+  return arr.filter(function(q) {
+    return q && q.p && Array.isArray(q.o) && q.o.length >= 2 && parseInt(q.c, 10) >= 0 && parseInt(q.c, 10) < q.o.length;
+  });
+}
+
+// Genera preguntas con la IA (solo administrador). Devuelve {preguntas:[{p,o,c}]} sin guardar nada.
+function generarEncuestaCap(data) {
+  var key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  if (!key) return { error: 'sin_clave' };
+  var tema = String((data && data.tema) || '').substring(0, 300).trim();
+  if (!tema) return { error: 'Falta el tema de la capacitación' };
+  var detalle = String((data && data.detalle) || '').substring(0, 1500).trim();
+  var n = parseInt(data && data.cantidad, 10);
+  if (isNaN(n)) n = 5;
+  n = Math.max(1, Math.min(12, n));
+  var prompt = 'Sos capacitador en una empresa de distribución y depósito de Argentina. Armá una encuesta de conocimientos con ' + n +
+    ' preguntas de opción múltiple para comprobar si el personal entendió esta capacitación.\n\nTema: ' + tema +
+    (detalle ? '\n\nContenido / puntos clave de la capacitación (basá las preguntas en esto):\n' + detalle : '') +
+    '\n\nReglas:\n- Español claro y simple, para personal operativo.\n- Cada pregunta con exactamente 3 opciones; una sola correcta; las incorrectas deben ser creíbles pero claramente erróneas.\n' +
+    '- Preguntas concretas y prácticas del trabajo diario. Nada de "todas las anteriores" ni "ninguna de las anteriores".\n' +
+    (detalle ? '' : '- Como no hay contenido detallado, usá solo buenas prácticas ampliamente aceptadas sobre el tema.\n') +
+    '\nRespondé SOLO con JSON válido, sin texto extra ni markdown, con este formato:\n{"preguntas":[{"p":"texto de la pregunta","o":["opción 1","opción 2","opción 3"],"c":0}]}\n' +
+    'donde "c" es el índice (empezando en 0) de la opción correcta.';
+  var res;
+  try {
+    res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      payload: JSON.stringify({ model: CAP_ENC_MODEL, max_tokens: 3000, messages: [{ role: 'user', content: prompt }] })
+    });
+  } catch (e) { return { error: 'No se pudo conectar con el servicio de IA: ' + e.message }; }
+  var code = res.getResponseCode(), txt = res.getContentText();
+  if (code !== 200) {
+    var msg = ''; try { msg = JSON.parse(txt).error.message; } catch (e2) {}
+    return { error: 'El servicio de IA respondió con error (' + code + ')' + (msg ? ': ' + msg : '') };
+  }
+  var out = '';
+  try { (JSON.parse(txt).content || []).forEach(function(b) { if (b.type === 'text') out += b.text; }); } catch (e3) {}
+  var parsed;
+  try { parsed = JSON.parse(out.substring(out.indexOf('{'), out.lastIndexOf('}') + 1)); }
+  catch (e4) { return { error: 'La IA devolvió un formato inesperado. Probá de nuevo.' }; }
+  var lista = (parsed.preguntas || []).map(function(q) {
+    if (!q || !q.p || !Array.isArray(q.o) || q.o.length < 2) return null;
+    var c = parseInt(q.c, 10);
+    if (isNaN(c) || c < 0 || c >= q.o.length) return null;
+    var ops = q.o.map(function(t, i) { return { t: String(t), ok: i === c }; });
+    for (var i = ops.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = ops[i]; ops[i] = ops[j]; ops[j] = tmp; }  // mezcla para que la correcta no sea siempre la primera
+    var nc = 0; ops.forEach(function(o, k) { if (o.ok) nc = k; });
+    return { p: String(q.p), o: ops.map(function(o) { return o.t; }), c: nc };
+  }).filter(function(q) { return q; });
+  if (!lista.length) return { error: 'No se pudieron generar preguntas válidas. Probá de nuevo.' };
+  return { success: true, preguntas: lista.slice(0, n) };
+}
+
+// Respuestas desde el celular (sin sesión de admin): exige asistencia marcada, valida PIN y calcula la nota en el servidor. Una sola vez por persona.
+function addCapRespuestas(data) {
+  if (!data || !data.id || !data.empleado || !Array.isArray(data.respuestas)) return { error: 'Faltan datos' };
+  var cap = capBuscar(data.id);
+  if (!cap) return { error: 'Capacitación no encontrada' };
+  var preg = capEncuestaDe(cap);
+  if (!preg.length) return { error: 'Esta capacitación no tiene encuesta' };
+  var emp = sheetToJson(getOrCreateSheet('NOMINA', CAP_NOMINA_HEADERS)).filter(function(e) { return e.nombre === data.empleado; })[0];
+  if (!emp) return { error: 'Empleado no encontrado' };
+  var pinReg = sheetToJson(getOrCreateSheet('PINES', ['empleado','pin'])).filter(function(p) { return p.empleado === emp.nombre; })[0];
+  if (pinReg && pinReg.pin !== String(data.pin || '')) return { error: 'PIN incorrecto' };
+  if (data.respuestas.length !== preg.length) return { error: 'Respondé todas las preguntas' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sheet = capAsisSheet();
+    var rows = sheet.getDataRange().getValues(), h = rows[0].map(String);
+    var iCap = h.indexOf('capacitacion_id'), iEmp = h.indexOf('empleado'), iPun = h.indexOf('puntaje'), iAc = h.indexOf('aciertos'), iTot = h.indexOf('total_preg'), iRes = h.indexOf('respuestas');
+    var fila = -1;
+    for (var i = 1; i < rows.length; i++) {
+      if (String(rows[i][iCap]) === String(cap.__ID__) && rows[i][iEmp] === emp.nombre) { fila = i + 1; if (rows[i][iPun] !== '' && rows[i][iPun] !== null) return { error: 'Ya respondiste la encuesta' }; break; }
+    }
+    if (fila < 0) return { error: 'Primero marcá tu asistencia' };
+    var ac = 0, rs = [];
+    for (var k = 0; k < preg.length; k++) {
+      var r = parseInt(data.respuestas[k], 10);
+      rs.push(isNaN(r) ? -1 : r);
+      if (r === parseInt(preg[k].c, 10)) ac++;
+    }
+    var puntaje = Math.round(ac * 100 / preg.length);
+    sheet.getRange(fila, iAc + 1).setValue(ac);
+    sheet.getRange(fila, iTot + 1).setValue(preg.length);
+    sheet.getRange(fila, iRes + 1).setValue(JSON.stringify(rs));
+    sheet.getRange(fila, iPun + 1).setValue(puntaje);
+    return { success: true, aciertos: ac, total: preg.length, puntaje: puntaje };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function getCapacitacionKiosk(data) {
   var cap = capBuscar(data && data.id);
   if (!cap) return { error: 'Capacitación no encontrada' };
@@ -6113,10 +6285,11 @@ function getCapacitacionKiosk(data) {
   var employees = sheetToJson(nSheet).filter(function(e) { return e.nombre; }).map(function(e) {
     return { nombre: e.nombre, sector: e.sector, tienePin: conPin.indexOf(e.nombre) > -1 };
   });
-  var asis = sheetToJson(getOrCreateSheet('CAPACITACIONES_ASIST', CAPASIS_HEADERS))
+  var asis = sheetToJson(capAsisSheet())
     .filter(function(a) { return String(a.capacitacion_id) === String(cap.__ID__); })
-    .map(function(a) { return { empleado: a.empleado, fecha: a.fecha, hora: a.hora }; });
-  return { cap: { id: cap.__ID__, nombre: cap.nombre, fecha_programada: cap.fecha_programada, estado: cap.estado, puestos: cap.puestos, empleados: cap.empleados, profesional: cap.profesional || '' },
+    .map(function(a) { return { empleado: a.empleado, fecha: a.fecha, hora: a.hora, respondio: (a.puntaje !== '' && a.puntaje !== undefined && a.puntaje !== null) }; });
+  return { cap: { id: cap.__ID__, nombre: cap.nombre, fecha_programada: cap.fecha_programada, estado: cap.estado, puestos: cap.puestos, empleados: cap.empleados, profesional: cap.profesional || '',
+           encuesta: capEncuestaDe(cap).map(function(q) { return { p: q.p, o: q.o }; }) },
            employees: employees, asistencias: asis };
 }
 
@@ -6136,14 +6309,14 @@ function addCapAsistencia(data) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    var sheet = getOrCreateSheet('CAPACITACIONES_ASIST', CAPASIS_HEADERS);
+    var sheet = capAsisSheet();
     var ya = sheetToJson(sheet).filter(function(a) { return String(a.capacitacion_id) === String(cap.__ID__) && a.empleado === emp.nombre; })[0];
     if (ya) return { success: true, yaRegistrada: true, hora: ya.hora };
     var tz = Session.getScriptTimeZone();
     var ahora = new Date();
     var fila = { capacitacion_id: String(cap.__ID__), empleado: emp.nombre, fecha: Utilities.formatDate(ahora, tz, 'yyyy-MM-dd'), hora: Utilities.formatDate(ahora, tz, 'HH:mm'), origen: 'Celular' };
     var id = Date.now().toString() + Math.floor(Math.random()*1000);
-    sheet.appendRow([id].concat(CAPASIS_HEADERS.map(function(h) { return fila[h]; })));
+    sheet.appendRow([id].concat(CAPASIS_HEADERS.map(function(h) { return fila[h] !== undefined ? fila[h] : ''; })));
     forceDateColumnsAsText(sheet, sheet.getLastRow(), CAPASIS_HEADERS, fila);
     return { success: true, id: id, hora: fila.hora };
   } finally {
@@ -6159,14 +6332,14 @@ function addCapAsistenciaManual(data) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    var sheet = getOrCreateSheet('CAPACITACIONES_ASIST', CAPASIS_HEADERS);
+    var sheet = capAsisSheet();
     var ya = sheetToJson(sheet).filter(function(a) { return String(a.capacitacion_id) === String(cap.__ID__) && a.empleado === data.empleado; })[0];
     if (ya) return { error: 'Esa asistencia ya estaba registrada' };
     var tz = Session.getScriptTimeZone();
     var ahora = new Date();
     var fila = { capacitacion_id: String(cap.__ID__), empleado: data.empleado, fecha: data.fecha || Utilities.formatDate(ahora, tz, 'yyyy-MM-dd'), hora: data.hora || Utilities.formatDate(ahora, tz, 'HH:mm'), origen: 'Manual' };
     var id = Date.now().toString() + Math.floor(Math.random()*1000);
-    sheet.appendRow([id].concat(CAPASIS_HEADERS.map(function(h) { return fila[h]; })));
+    sheet.appendRow([id].concat(CAPASIS_HEADERS.map(function(h) { return fila[h] !== undefined ? fila[h] : ''; })));
     forceDateColumnsAsText(sheet, sheet.getLastRow(), CAPASIS_HEADERS, fila);
     return { success: true, id: id, fecha: fila.fecha, hora: fila.hora };
   } finally {
@@ -14044,14 +14217,16 @@ function renderCapacitaciones() {
     const badge = done ? '<span class="badge badge-green">Completada</span>'
       : venc ? '<span class="badge badge-red">Pendiente · vencida</span>' : '<span class="badge badge-orange">Pendiente</span>';
     const id = licEsc(c.__ID__);
+    const nEnc = capEncDe(c).length;
     return `<tr>
-      <td><strong>${licEsc(c.nombre)}</strong>${c.profesional ? `<div style="font-size:12px;color:var(--text2)">👤 ${licEsc(c.profesional)}</div>` : ''}${c.observaciones ? `<div style="font-size:11px;color:var(--text3)">${licEsc(c.observaciones)}</div>` : ''}</td>
+      <td><strong>${licEsc(c.nombre)}</strong>${c.profesional ? `<div style="font-size:12px;color:var(--text2)">👤 ${licEsc(c.profesional)}</div>` : ''}${c.observaciones ? `<div style="font-size:11px;color:var(--text3)">${licEsc(c.observaciones)}</div>` : ''}${nEnc ? `<div style="font-size:11px;color:var(--accent)">📝 Encuesta: ${nEnc} pregunta${nEnc === 1 ? '' : 's'}</div>` : ''}</td>
       <td>${fmtDate(c.fecha_programada)}${done && c.fecha_realizada ? `<div style="font-size:11px;color:var(--text3)">Realizada: ${fmtDate(c.fecha_realizada)}</div>` : ''}</td>
       <td>${cv.length}</td>
       <td><div style="display:flex;align-items:center;gap:8px"><div class="cap-bar" style="flex:1"><i style="width:${p || 0}%"></i></div><span style="font-size:12px;white-space:nowrap">${asis}/${cv.length}${p === null ? '' : ' · ' + p + '%'}</span></div></td>
       <td>${badge}</td>
       <td class="actions-cell">
         <button class="btn btn-secondary btn-sm" onclick="capToggleEstado('${id}')">${done ? '↩ Reabrir' : '✅ Completar'}</button>
+        <button class="btn btn-secondary btn-sm" onclick="openCapEnc('${id}')">📝 Encuesta${nEnc ? ' (' + nEnc + ')' : ''}</button>
         <button class="btn btn-secondary btn-sm" onclick="openCapAsist('${id}')">👥 Asistencia</button>
         <button class="icon-btn" onclick="openCapModal('${id}')" title="Editar">✏️</button>
         <button class="icon-btn del" onclick="deleteCap('${id}')" title="Eliminar">🗑️</button>
@@ -14156,8 +14331,8 @@ function openCapAsist(id) {
   const cv = capConvocados(c).sort(), mapa = {};
   capAsisDe(id).forEach(a => { mapa[a.empleado] = a; });
   const asis = cv.filter(n => mapa[n]).length;
-  document.getElementById('capAsistLista').innerHTML = `<div style="font-weight:700;margin-bottom:6px">Asistieron ${asis} de ${cv.length}${cv.length ? ' (' + Math.round(asis * 100 / cv.length) + '%)' : ''}</div>` +
-    cv.map(n => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--border);font-size:13px"><span>${licEsc(n)}</span><span style="display:flex;align-items:center;gap:8px">${mapa[n] ? '✅ ' + licEsc(mapa[n].hora || '') + (mapa[n].origen === 'Manual' ? ' <span class="badge badge-gray">manual</span>' : '') + `<button class="btn btn-secondary btn-sm" data-c="${licEsc(id)}" data-n="${licEsc(n)}" onclick="capQuitar(this.dataset.c,this.dataset.n)">↩ Quitar</button>` : `<span style="color:var(--text3)">⏳ Sin marcar</span><button class="btn btn-primary btn-sm" data-c="${licEsc(id)}" data-n="${licEsc(n)}" onclick="capManual(this.dataset.c,this.dataset.n)">✔ Marcar presente</button>`}</span></div>`).join('');
+  document.getElementById('capAsistLista').innerHTML = `<div style="font-weight:700;margin-bottom:6px">Asistieron ${asis} de ${cv.length}${cv.length ? ' (' + Math.round(asis * 100 / cv.length) + '%)' : ''}${capResumenEnc(c, mapa, cv)}</div>` +
+    cv.map(n => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--border);font-size:13px"><span>${licEsc(n)}</span><span style="display:flex;align-items:center;gap:8px">${mapa[n] ? '✅ ' + licEsc(mapa[n].hora || '') + capNotaBadge(c, mapa[n]) + (mapa[n].origen === 'Manual' ? ' <span class="badge badge-gray">manual</span>' : '') + `<button class="btn btn-secondary btn-sm" data-c="${licEsc(id)}" data-n="${licEsc(n)}" onclick="capQuitar(this.dataset.c,this.dataset.n)">↩ Quitar</button>` : `<span style="color:var(--text3)">⏳ Sin marcar</span><button class="btn btn-primary btn-sm" data-c="${licEsc(id)}" data-n="${licEsc(n)}" onclick="capManual(this.dataset.c,this.dataset.n)">✔ Marcar presente</button>`}</span></div>`).join('');
   document.getElementById('capAsistModal').classList.add('open');
 }
 
@@ -14197,7 +14372,7 @@ function capItemsPorEmpleado(anio) {
     capConvocados(c).forEach(n => {
       if (!res[n]) return;
       const a = marc.get(n);
-      res[n].push({ c, estado: a ? 'presente' : (c.estado === 'Completada' ? 'ausente' : 'pendiente'), hora: a ? (a.hora || '') : '' });
+      res[n].push({ c, estado: a ? 'presente' : (c.estado === 'Completada' ? 'ausente' : 'pendiente'), hora: a ? (a.hora || '') : '', nota: a ? capNota(a) : null });
     });
   });
   return res;
@@ -14219,11 +14394,13 @@ function renderCapPorEmpleado() {
     .map(e => {
       const it = items[e.nombre];
       const pres = it.filter(x => x.estado === 'presente').length, aus = it.filter(x => x.estado === 'ausente').length, pen = it.filter(x => x.estado === 'pendiente').length;
-      return { e, total: it.length, pres, aus, pen, pct: capPct(pres, pres + aus) };
+      const ns = it.filter(x => x.nota).map(x => x.nota.pct);
+      const nota = ns.length ? Math.round(ns.reduce((t, v) => t + v, 0) / ns.length) : null;
+      return { e, total: it.length, pres, aus, pen, pct: capPct(pres, pres + aus), nota };
     })
     .filter(r => !soloAus || r.aus > 0)
     .sort((a, b) => a.e.nombre.localeCompare(b.e.nombre));
-  if (!filas.length) { tb.innerHTML = `<tr><td colspan="8"><div class="empty-state"><div class="icon">👤</div><p>No hay empleados convocados a capacitaciones en ${anio}</p></div></td></tr>`; return; }
+  if (!filas.length) { tb.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div class="icon">👤</div><p>No hay empleados convocados a capacitaciones en ${anio}</p></div></td></tr>`; return; }
   tb.innerHTML = filas.map(r => `<tr>
     <td><strong>${licEsc(r.e.nombre)}</strong></td>
     <td style="font-size:13px">${licEsc(r.e.sector || '—')}</td>
@@ -14232,6 +14409,7 @@ function renderCapPorEmpleado() {
     <td style="color:${r.aus ? 'var(--danger)' : 'var(--text3)'};font-weight:700">${r.aus}</td>
     <td style="color:var(--text3)">${r.pen}</td>
     <td><div style="display:flex;align-items:center;gap:8px"><div class="cap-bar" style="flex:1"><i style="width:${r.pct || 0}%;background:${capColor(r.pct)}"></i></div><span style="font-size:12px;white-space:nowrap">${r.pct === null ? '—' : r.pct + '%'}</span></div></td>
+    <td style="font-weight:700;color:${capColor(r.nota)}">${r.nota === null ? '—' : r.nota + '%'}</td>
     <td><button class="btn btn-secondary btn-sm" data-n="${licEsc(r.e.nombre)}" onclick="capEmpDetalle(this.dataset.n)">Ver</button></td>
   </tr>`).join('');
 }
@@ -14242,10 +14420,143 @@ function capEmpDetalle(nombre) {
   const pres = it.filter(x => x.estado === 'presente').length;
   document.getElementById('capAsistTitle').textContent = '👤 ' + nombre + ' — ' + anio;
   document.getElementById('capAsistLink').innerHTML = '';
-  const ico = { presente: x => '✅ Asistió' + (x.hora ? ' (' + licEsc(x.hora) + ')' : ''), ausente: () => '<span style="color:var(--danger)">❌ No asistió</span>', pendiente: () => '<span style="color:var(--text3)">⏳ Pendiente</span>' };
+  const ico = { presente: x => '✅ Asistió' + (x.hora ? ' (' + licEsc(x.hora) + ')' : '') + (x.nota ? ` · <b style="color:${capColor(x.nota.pct)}">📝 ${x.nota.ac}/${x.nota.tot} (${x.nota.pct}%)</b>` : (capEncDe(x.c).length ? ' · <span style="color:var(--text3)">📝 sin responder</span>' : '')), ausente: () => '<span style="color:var(--danger)">❌ No asistió</span>', pendiente: () => '<span style="color:var(--text3)">⏳ Pendiente</span>' };
   document.getElementById('capAsistLista').innerHTML = `<div style="font-weight:700;margin-bottom:6px">Citado/a a ${it.length} · asistió a ${pres}</div>` +
     it.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--border);font-size:13px"><span><strong>${licEsc(x.c.nombre)}</strong><span style="color:var(--text3)"> · ${fmtDate(x.c.fecha_programada)}</span></span><span style="white-space:nowrap">${ico[x.estado](x)}</span></div>`).join('');
   document.getElementById('capAsistModal').classList.add('open');
+}
+
+// ═══ ENCUESTA DE CONOCIMIENTOS ═══
+function capEncDe(c) {
+  let a = [];
+  try { a = JSON.parse(c.encuesta || '[]'); } catch (e) { a = []; }
+  return Array.isArray(a) ? a.filter(q => q && q.p && Array.isArray(q.o) && q.o.length >= 2) : [];
+}
+function capNota(a) {
+  if (!a || a.puntaje === '' || a.puntaje === undefined || a.puntaje === null) return null;
+  const pct = Math.round(parseFloat(a.puntaje));
+  if (isNaN(pct)) return null;
+  return { pct, ac: a.aciertos, tot: a.total_preg };
+}
+function capNotaBadge(c, a) {
+  if (!capEncDe(c).length) return '';
+  const nt = capNota(a);
+  return nt ? ` <span style="font-weight:700;color:${capColor(nt.pct)}">📝 ${nt.ac}/${nt.tot} · ${nt.pct}%</span>` : ' <span style="color:var(--text3)">📝 sin responder</span>';
+}
+function capResumenEnc(c, mapa, cv) {
+  if (!capEncDe(c).length) return '';
+  const ns = cv.map(n => mapa[n] ? capNota(mapa[n]) : null).filter(Boolean);
+  if (!ns.length) return ' · <span style="color:var(--text3)">📝 Encuesta: nadie respondió todavía</span>';
+  const prom = Math.round(ns.reduce((t, x) => t + x.pct, 0) / ns.length);
+  return ` · <span style="color:${capColor(prom)}">📝 Encuesta: respondieron ${ns.length}, promedio ${prom}%</span>`;
+}
+
+let capEnc = { id: null, preguntas: [] };
+function openCapEnc(id) {
+  const c = capacitacionesData.find(x => String(x.__ID__) === String(id)); if (!c) return;
+  capEnc = { id: c.__ID__, preguntas: capEncDe(c).map(q => ({ p: q.p, o: q.o.slice(), c: parseInt(q.c, 10) || 0 })) };
+  document.getElementById('capEncTitle').textContent = '📝 Encuesta — ' + c.nombre;
+  document.getElementById('capenc_tema').value = c.nombre || '';
+  document.getElementById('capenc_detalle').value = '';
+  document.getElementById('capEncMsg').innerHTML = '';
+  capEncRender();
+  document.getElementById('capEncModal').classList.add('open');
+}
+function closeCapEnc() { document.getElementById('capEncModal').classList.remove('open'); capEnc = { id: null, preguntas: [] }; }
+function capEncRender() {
+  const box = document.getElementById('capEncLista');
+  if (!capEnc.preguntas.length) { box.innerHTML = '<div class="cqe-hint" style="margin-top:12px">Todavía no hay preguntas. Generalas con IA o agregalas manualmente.</div>'; return; }
+  box.innerHTML = capEnc.preguntas.map((q, i) => `<div class="cqe-card">
+    <div class="cqe-head"><span>Pregunta ${i + 1}</span><button class="icon-btn del" onclick="capEncBorrar(${i})" title="Eliminar pregunta">🗑️</button></div>
+    <input type="text" value="${licEsc(q.p)}" placeholder="Escribí la pregunta..." oninput="capEncSet(${i},'p',this.value)">
+    ${q.o.map((o, j) => `<div class="cqe-opt"><input type="radio" name="capenc_c${i}" ${q.c === j ? 'checked' : ''} onchange="capEncCorrecta(${i},${j})" title="Marcar como correcta"><input type="text" value="${licEsc(o)}" placeholder="Opción ${j + 1}" oninput="capEncSet(${i},${j},this.value)">${q.o.length > 2 ? `<button class="icon-btn del" onclick="capEncBorrarOpc(${i},${j})" title="Quitar opción">✕</button>` : ''}</div>`).join('')}
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><span class="cqe-hint">● Marcá con el círculo la respuesta correcta</span>${q.o.length < 5 ? `<button class="btn btn-secondary btn-sm" onclick="capEncAgregarOpc(${i})">+ Opción</button>` : ''}</div>
+  </div>`).join('');
+}
+function capEncSet(i, k, v) { const q = capEnc.preguntas[i]; if (!q) return; if (k === 'p') q.p = v; else q.o[k] = v; }
+function capEncCorrecta(i, j) { capEnc.preguntas[i].c = j; }
+function capEncAgregar() { capEnc.preguntas.push({ p: '', o: ['', '', ''], c: 0 }); capEncRender(); }
+function capEncBorrar(i) { capEnc.preguntas.splice(i, 1); capEncRender(); }
+function capEncAgregarOpc(i) { capEnc.preguntas[i].o.push(''); capEncRender(); }
+function capEncBorrarOpc(i, j) {
+  const q = capEnc.preguntas[i];
+  q.o.splice(j, 1);
+  if (j < q.c) q.c--; else if (j === q.c) q.c = 0;
+  capEncRender();
+}
+async function capEncGenerar() {
+  const msg = document.getElementById('capEncMsg');
+  if (!API_URL) { msg.innerHTML = '<div class="link-box" style="font-family:inherit">Para generar con IA primero configurá la conexión a Google Sheets. Mientras tanto podés cargar las preguntas manualmente.</div>'; return; }
+  const tema = document.getElementById('capenc_tema').value.trim();
+  if (!tema) { showToast('Escribí el tema a evaluar', 'error'); return; }
+  const btn = document.getElementById('capEncGenBtn');
+  btn.disabled = true; const txt = btn.textContent; btn.textContent = '⏳ Generando...';
+  msg.innerHTML = '';
+  const r = await apiCall('generarEncuestaCap', { data: { tema, detalle: document.getElementById('capenc_detalle').value.trim(), cantidad: document.getElementById('capenc_cant').value } });
+  btn.disabled = false; btn.textContent = txt;
+  if (!r || r.error) {
+    if (r && r.error === 'sin_clave') msg.innerHTML = '<div class="link-box" style="font-family:inherit;display:block">🔑 Falta configurar la clave de la IA. En Google Apps Script: <b>Configuración del proyecto → Propiedades del script → Agregar propiedad</b>, nombre <b>ANTHROPIC_API_KEY</b> y como valor tu clave de API (se crea en console.anthropic.com). Después volvé a tocar “Generar”. Mientras tanto podés cargar las preguntas a mano.</div>';
+    else msg.innerHTML = `<div class="link-box" style="font-family:inherit;display:block">⚠️ ${licEsc((r && r.error) || 'No se pudo generar. Intentá de nuevo.')}</div>`;
+    return;
+  }
+  (r.preguntas || []).forEach(q => capEnc.preguntas.push({ p: q.p, o: q.o, c: q.c }));
+  capEncRender();
+  showToast('Preguntas generadas ✓ Revisalas y guardá', 'success');
+}
+async function capEncGuardar() {
+  const lista = [];
+  for (let i = 0; i < capEnc.preguntas.length; i++) {
+    const q = capEnc.preguntas[i], p = (q.p || '').trim();
+    const ops = q.o.map((t, j) => ({ t: (t || '').trim(), ok: j === q.c })).filter(o => o.t);
+    if (!p) { showToast('La pregunta ' + (i + 1) + ' está vacía', 'error'); return; }
+    if (ops.length < 2) { showToast('La pregunta ' + (i + 1) + ' necesita al menos 2 opciones', 'error'); return; }
+    if (!ops.some(o => o.ok)) { showToast('Marcá la respuesta correcta en la pregunta ' + (i + 1), 'error'); return; }
+    lista.push({ p, o: ops.map(o => o.t), c: ops.findIndex(o => o.ok) });
+  }
+  await capEncPersistir(lista.length ? JSON.stringify(lista) : '');
+}
+async function capEncQuitar() {
+  if (!confirm('¿Quitar la encuesta de esta capacitación? (las notas ya registradas se conservan)')) return;
+  await capEncPersistir('');
+}
+async function capEncPersistir(encuesta) {
+  const id = capEnc.id;
+  if (API_URL) { const r = await apiCall('updateCapacitacion', { id, data: { encuesta } }); if (r?.error) { showToast('Error: ' + r.error, 'error'); return; } }
+  const c = capacitacionesData.find(x => String(x.__ID__) === String(id)); if (c) c.encuesta = encuesta;
+  capSave(); closeCapEnc(); renderCapacitaciones();
+  showToast(encuesta ? 'Encuesta guardada ✓' : 'Encuesta quitada', 'success');
+}
+
+// ── Celular: encuesta después de marcar asistencia ──
+function capPubQuiz(e, ya) {
+  const pre = (capPub.cap && capPub.cap.encuesta) || [];
+  if (!pre.length) return;
+  const box = document.getElementById('capPubQuiz');
+  box.style.display = 'block';
+  if (ya.respondio) { box.innerHTML = '<div class="cq-res">📝 Ya completaste la encuesta de conocimientos.</div>'; return; }
+  capPub.resp = pre.map(() => -1);
+  document.getElementById('capPubPinField').style.display = e.tienePin ? 'block' : 'none';
+  box.innerHTML = `<h3>📝 Encuesta de conocimientos</h3><div style="font-size:12px;color:var(--text2)">Respondé las ${pre.length} preguntas sobre la capacitación.</div>` +
+    pre.map((q, i) => `<div class="cq-q" id="cq_${i}"><div class="cq-t">${i + 1}. ${licEsc(q.p)}</div>${q.o.map((o, j) => `<button type="button" class="cq-opt" onclick="capPubOpc(${i},${j})">${licEsc(o)}</button>`).join('')}</div>`).join('') +
+    `<div class="cq-prog" id="capPubProg">Respondidas 0 de ${pre.length}</div><div id="capPubQuizMsg"></div><button class="kiosk-btn entrada" id="capPubQuizBtn" style="margin-top:10px" onclick="capPubEnviarQuiz()">📨 ENVIAR RESPUESTAS</button>`;
+}
+function capPubOpc(i, j) {
+  capPub.resp[i] = j;
+  document.querySelectorAll('#cq_' + i + ' .cq-opt').forEach((b, k) => b.classList.toggle('on', k === j));
+  document.getElementById('capPubProg').textContent = 'Respondidas ' + capPub.resp.filter(v => v >= 0).length + ' de ' + capPub.resp.length;
+}
+async function capPubEnviarQuiz() {
+  if (capPub.busy || !capPub.sel) return;
+  const qm = document.getElementById('capPubQuizMsg');
+  if (capPub.resp.some(v => v < 0)) { qm.innerHTML = '<div class="kiosk-result warn">Respondé todas las preguntas antes de enviar.</div>'; return; }
+  capPub.busy = true;
+  const btn = document.getElementById('capPubQuizBtn'); btn.disabled = true;
+  const res = await kioskApiCall('addCapRespuestas', { data: { id: capPub.id, empleado: capPub.sel.nombre, pin: document.getElementById('capPubPin').value, respuestas: capPub.resp } });
+  capPub.busy = false; btn.disabled = false;
+  if (!res || res.error) { qm.innerHTML = `<div class="kiosk-result error">${licEsc((res && res.error) || 'No se pudo enviar. Intentá de nuevo.')}</div>`; return; }
+  const a = capPub.asis.find(x => x.empleado === capPub.sel.nombre); if (a) a.respondio = true;
+  document.getElementById('capPubPinField').style.display = 'none';
+  document.getElementById('capPubQuiz').innerHTML = `<div class="cq-res">📝 Encuesta enviada<b style="color:${capColor(res.puntaje)}">${res.aciertos} de ${res.total}</b>${res.puntaje}% de respuestas correctas</div>`;
 }
 
 // ═══ ENLACE MÓVIL DE ASISTENCIA (?capacitacion=1&id=...) ═══
@@ -14278,6 +14589,7 @@ function capPubCerrar() { document.getElementById('capPubDrop').classList.remove
 function capPubReset() {
   document.getElementById('capPubBtn').style.display = 'none';
   document.getElementById('capPubPinField').style.display = 'none';
+  const q = document.getElementById('capPubQuiz'); q.style.display = 'none'; q.innerHTML = '';
   capPubMsg('', '');
 }
 function capPubElegir(i) {
@@ -14290,7 +14602,7 @@ function capPubEvaluar() {
   const ya = capPub.asis.find(a => a.empleado === e.nombre);
   capPubReset();
   if (!conv) { capPubMsg('warn', '🚫 <b>Sin capacitación por realizar</b><br>No estás convocado/a a esta capacitación.'); return; }
-  if (ya) { capPubMsg('ok', '✅ Tu asistencia ya está registrada' + (ya.hora ? ' (' + licEsc(ya.hora) + ')' : '') + '.'); return; }
+  if (ya) { capPubMsg('ok', '✅ Tu asistencia ya está registrada' + (ya.hora ? ' (' + licEsc(ya.hora) + ')' : '') + '.'); capPubQuiz(e, ya); return; }
   document.getElementById('capPubPinField').style.display = e.tienePin ? 'block' : 'none';
   document.getElementById('capPubBtn').style.display = 'flex';
 }
