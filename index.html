@@ -10,7 +10,7 @@
    Se detecta antes de pintar nada: se oculta toda la app de administración,
    no se descargan tipografías externas y se desactivan animaciones/sombras. */
 (function(){
-  var lite = /[?&](fichaje|vacaciones|limpieza|capacitacion|auditoria|racks|equipos|camiones|mantenimiento)=1(&|$)/.test(location.search);
+  var lite = /[?&](fichaje|vacaciones|limpieza|capacitacion|auditoria|racks|equipos|camiones|mantenimiento|combustible)=1(&|$)/.test(location.search);
   if (lite) { document.documentElement.className += ' lite'; }
   else {
     var l = document.createElement('link');
@@ -695,6 +695,20 @@
   #rackScreen.active, #eqScreen.active, #camScreen.active, #mtScreen.active { display: flex; }
   html.lite #rackScreen, html.lite #eqScreen, html.lite #camScreen, html.lite #mtScreen { position: static; padding: 16px 12px 32px; overflow: visible; }
   html.lite #rackScreen.active, html.lite #eqScreen.active, html.lite #camScreen.active, html.lite #mtScreen.active { display: block; }
+  #combScreen { display: none; position: fixed; inset: 0; z-index: 999; background: var(--bg); flex-direction: column; align-items: center; justify-content: flex-start; padding: 28px 20px 40px; overflow-y: auto; }
+  #combScreen.active { display: flex; }
+  html.lite #combScreen { position: static; padding: 16px 12px 32px; overflow: visible; }
+  html.lite #combScreen.active { display: block; }
+  #combScreen .comb-in { width: 100%; padding: 12px; font-size: 16px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); box-sizing: border-box; }
+  #combScreen .comb-money { position: relative; }
+  #combScreen .comb-money > span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 16px; color: var(--text2); font-weight: 600; }
+  #combScreen .comb-money .comb-in { padding-left: 30px; }
+  #combScreen .comb-tog { display: flex; gap: 8px; }
+  #combScreen .comb-tog button { flex: 1; padding: 13px 8px; font-size: 15px; font-weight: 600; border: 2px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text2); cursor: pointer; font-family: inherit; }
+  #combScreen .comb-tog button.on { border-color: var(--success); background: rgba(19,138,99,.10); color: var(--success); }
+  .comb-row-red td { background: rgba(209,63,63,.09); }
+  .comb-row-red td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
+  .comb-row-yellow td:first-child { box-shadow: inset 4px 0 0 var(--warning); }
   #mtScreen .mt-checks { grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
   #mtScreen .mt-chk { padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 14px; }
   #mtScreen .mt-chk input { width: 20px; height: 20px; flex-shrink: 0; }
@@ -894,6 +908,7 @@
 #panel-velocidad::before{content:"Reportes de velocidad"}
 #panel-vehdocs::before{content:"Documentación de vehículos"}
 #panel-mantenimiento::before{content:"Mantenimiento de vehículos"}
+#panel-combustible::before{content:"Control de combustible"}
 #panel-organigrama::before{content:"Organigrama"}
 
   .tabs { grid-area: nav; flex-direction: column; gap: 2px; padding: 14px 12px 20px; background: var(--ink); border-bottom: 0; overflow-x: hidden; overflow-y: auto; min-height: 0; }
@@ -1185,6 +1200,7 @@
     <button class="tab" onclick="showTab('ropa')">👕 Entrega Ropa</button>
     <button class="tab" onclick="showTab('limpieza')">🧹 Limpieza</button>
     <button class="tab" onclick="showTab('visitas')">📍 Visitas a Clientes</button>
+    <button class="tab" onclick="showTab('combustible')">⛽ Control de Combustible</button>
     <div class="tabs-label">Seguridad e Higiene</div>
     <button class="tab" onclick="showTab('objetivos')">🎯 Objetivos de Seguridad</button>
     <button class="tab" onclick="showTab('racks')">🏗️ Control de Racks</button>
@@ -2636,6 +2652,69 @@
       </div>
     </div>
 
+    <!-- CONTROL DE COMBUSTIBLE -->
+    <div class="panel" id="panel-combustible">
+      <div class="desempeño-tabs" id="combTabs" style="flex-shrink:0">
+        <button class="dtab active" onclick="combTab('analisis',this)">📊 Análisis del mes</button>
+        <button class="dtab" onclick="combTab('reg',this)">⛽ Registro de cargas</button>
+        <button class="dtab" onclick="combTab('flota',this)">🚚 Flota y objetivos</button>
+      </div>
+      <div class="dpanel comb-p active" id="combp-analisis">
+        <div class="aud-scroll">
+          <div id="combLinkBox" style="flex-shrink:0"></div>
+          <div class="toolbar" style="padding-left:0">
+            <label style="font-size:13px;color:var(--text2);font-weight:600">🗓️ Mes:</label>
+            <input type="month" class="filter-select" id="combMes" onchange="renderCombAnalisis()" style="max-width:170px">
+            <button class="btn btn-secondary btn-sm" onclick="document.getElementById('combMes').value=licHoyISO().slice(0,7);renderCombAnalisis()">Este mes</button>
+            <button class="btn btn-secondary" style="margin-left:auto" onclick="combImprimirTodosQR()">🖨️ QR de cada camión</button>
+            <button class="btn btn-secondary" onclick="combExportAnalisisCSV()">⬇ CSV</button>
+          </div>
+          <div id="combAviso"></div>
+          <div class="stats" id="combStats"></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Camión</th><th>Litros</th><th>Gasto</th><th>Km recorridos</th><th>Rend. real</th><th>Objetivo</th><th>Vs objetivo</th><th>Vs meses anteriores</th><th>Litros vs. anteriores</th><th>Estado</th></tr></thead>
+            <tbody id="combATbody"></tbody>
+          </table></div>
+          <div class="link-box" style="font-family:inherit;margin-top:16px" id="combRevTitulo">🔎 Cargas a revisar del mes</div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Fecha</th><th>Camión</th><th>Cargó</th><th>Km</th><th>Litros</th><th>Importe</th><th>Motivo</th><th></th></tr></thead>
+            <tbody id="combRevTbody"></tbody>
+          </table></div>
+          <div class="link-box" style="font-family:inherit;margin-top:16px">📈 Rendimiento mensual de cada camión (km por litro, últimos 6 meses)</div>
+          <div class="table-wrap"><table id="combHistTable"></table></div>
+        </div>
+      </div>
+      <div class="dpanel comb-p" id="combp-reg">
+        <div class="toolbar">
+          <select class="filter-select" id="combRFCamion" onchange="renderCombReg()"></select>
+          <input type="text" class="filter-select" id="combRFQuien" placeholder="🔍 Buscar quién cargó..." oninput="renderCombReg()" style="max-width:220px">
+          <label style="font-size:13px;color:var(--text2)">Desde</label>
+          <input type="date" class="filter-select" id="combRFDesde" onchange="renderCombReg()" style="max-width:150px">
+          <label style="font-size:13px;color:var(--text2)">Hasta</label>
+          <input type="date" class="filter-select" id="combRFHasta" onchange="renderCombReg()" style="max-width:150px">
+          <button class="btn btn-secondary" style="margin-left:auto" onclick="combExportRegCSV()">⬇ CSV</button>
+          <button class="btn btn-primary" onclick="combOpenModal('')">+ Registrar carga</button>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Fecha</th><th>Camión</th><th>Cargó</th><th>Km tablero</th><th>Km desde la anterior</th><th>Litros</th><th>Importe</th><th>$ por litro</th><th>Rend. del tramo</th><th>Tanque lleno</th><th></th></tr></thead>
+          <tbody id="combRTbody"></tbody>
+        </table></div>
+      </div>
+      <div class="dpanel comb-p" id="combp-flota">
+        <div class="aud-scroll">
+          <div class="link-box" style="font-family:inherit">🎯 Modelo, año y objetivo de km por litro de cada camión. Se completan solos con valores de referencia para reparto urbano con carga (por modelo y antigüedad) y los podés corregir. Con 2 o 3 meses de datos propios conviene ajustar el objetivo al rendimiento real de cada camión.</div>
+          <div class="toolbar" style="padding-left:0">
+            <button class="btn btn-primary" style="margin-left:auto" onclick="combGuardarFlota()">💾 Guardar cambios</button>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Camión</th><th>Modelo</th><th>Año</th><th>Tanque (L)</th><th>Objetivo (km/l)</th><th>Equivale a (L/100 km)</th><th>Rend. real histórico</th><th>Origen</th></tr></thead>
+            <tbody id="combFTbody"></tbody>
+          </table></div>
+          <div id="combFNota" style="font-size:12px;color:var(--text2);margin-top:12px;line-height:1.5"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- DOCUMENTACIÓN DE VEHÍCULOS -->
     <div class="panel" id="panel-vehdocs">
       <div class="aud-scroll">
@@ -3012,6 +3091,72 @@
       </div>
     </div>
     <div id="camPubDone" style="display:none"></div>
+  </div>
+</div>
+
+<!-- CONTROL DE COMBUSTIBLE: PANTALLA MÓVIL (enlace / QR en cada camión) -->
+<div id="combScreen">
+  <div class="kiosk-card" style="max-width:560px;width:100%">
+    <div class="kiosk-title">
+      <div class="icon">⛽</div>
+      <h2>Carga de Combustible</h2>
+      <p id="combPubFecha"></p>
+    </div>
+    <div id="combPubForm">
+      <div class="kiosk-field kiosk-combo">
+        <label>Tu nombre</label>
+        <input type="text" id="combPubNombre" placeholder="Escribí y elegí tu nombre de la lista..." autocomplete="off" oninput="combPubFiltrar(this.value)" onfocus="combPubFiltrar(this.value)" onblur="setTimeout(combPubCerrar, 200)">
+        <div class="kiosk-combo-dropdown" id="combPubDrop"></div>
+      </div>
+      <div class="kiosk-field" style="margin-top:16px">
+        <label>Camión</label>
+        <select id="combPubCamion" onchange="combPubElegirCamion(this.value)"></select>
+      </div>
+      <div id="combPubAviso" style="display:none;margin-top:12px"></div>
+      <div id="combPubDatos" style="display:none">
+        <label class="sg-lbl">Km en el tablero</label>
+        <input type="text" id="combPubKm" class="comb-in" inputmode="numeric" placeholder="Ej: 245300" oninput="combPubKmInput(this)">
+        <label class="sg-lbl">Litros cargados</label>
+        <input type="text" id="combPubLitros" class="comb-in" inputmode="decimal" placeholder="Ej: 85,5" oninput="combPubLitrosInput(this)">
+        <label class="sg-lbl">Importe total pagado</label>
+        <div class="comb-money"><span>$</span><input type="text" id="combPubPrecio" class="comb-in" inputmode="decimal" placeholder="0,00" oninput="combMoneyInput(this);combPubCalc()"></div>
+        <div id="combPubPPL" style="font-size:13px;color:var(--text2);margin-top:6px;min-height:18px"></div>
+        <label class="sg-lbl">¿Llenaste el tanque?</label>
+        <div class="comb-tog">
+          <button type="button" id="combPubLlenoSi" class="on" onclick="combPubLleno(true)">✅ Sí, lo llené</button>
+          <button type="button" id="combPubLlenoNo" onclick="combPubLleno(false)">Carga parcial</button>
+        </div>
+        <div id="combPubMsg" class="kiosk-result" style="display:none;margin-top:14px"></div>
+        <button class="sg-big ok" id="combPubBtn" onclick="combPubEnviar()" style="margin-top:16px">✅ REGISTRAR CARGA</button>
+      </div>
+    </div>
+    <div id="combPubDone" style="display:none"></div>
+  </div>
+</div>
+
+<!-- CONTROL DE COMBUSTIBLE: MODAL DE CARGA MANUAL / EDICIÓN -->
+<div class="modal-overlay" id="combModal">
+  <div class="modal" style="width:560px">
+    <div class="modal-header">
+      <span class="modal-title" id="combModalTitle">⛽ Registrar carga de combustible</span>
+      <button class="modal-close" onclick="document.getElementById('combModal').classList.remove('open')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>Fecha *</label><input type="date" id="comb_fecha"></div>
+        <div class="form-group"><label>Camión *</label><select id="comb_camion"></select></div>
+        <div class="form-group full"><label>Quién cargó</label><input type="text" id="comb_quien" list="comb_quien_list" placeholder="Nombre del empleado"><datalist id="comb_quien_list"></datalist></div>
+        <div class="form-group"><label>Km en tablero *</label><input type="number" id="comb_km" min="1" step="1"></div>
+        <div class="form-group"><label>Litros *</label><input type="number" id="comb_litros" min="0.1" step="0.01"></div>
+        <div class="form-group"><label>Importe total ($) *</label><input type="number" id="comb_total" min="0.01" step="0.01"></div>
+        <div class="form-group"><label>¿Tanque lleno?</label><select id="comb_lleno"><option value="Sí">Sí</option><option value="No">Carga parcial</option></select></div>
+        <div class="form-group full"><label>Observaciones</label><input type="text" id="comb_obs" placeholder="Opcional"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="document.getElementById('combModal').classList.remove('open')">Cancelar</button>
+      <button class="btn btn-primary" onclick="combGuardar()">💾 Guardar</button>
+    </div>
   </div>
 </div>
 
@@ -4892,6 +5037,7 @@ const WRITE_ACTIONS = [
   'deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos',
   'addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos',
   'addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones',
+  'addCombustibleManual','updateCombustible','deleteCombustible','saveCombustiblePerfil',
   'addVelocidad','deleteVelocidad',
   'saveVehiculoDocs','getVehiculoDocFoto',
   'addMantenimiento','updateMantenimiento','deleteMantenimiento',
@@ -5061,7 +5207,7 @@ function handleRequest(e) {
     if (e.parameter.data) { try { body.data = JSON.parse(e.parameter.data); } catch(err) {} }
     if (e.parameter.id) body.id = e.parameter.id;
   }
-  var AUTH_REQUIRED = ['setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento'];
+  var AUTH_REQUIRED = ['setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento','addCombustibleManual','updateCombustible','deleteCombustible','saveCombustiblePerfil'];
   var result;
   try {
     if (AUTH_REQUIRED.indexOf(action) !== -1 && !validateToken(body.authToken, body.authUser)) {
@@ -5156,6 +5302,12 @@ function handleRequest(e) {
     else if (action === 'deleteCamionControl') result = deleteRow('CAMIONES_CONTROLES', body.id);
     else if (action === 'updateCamionControl') result = updateRow('CAMIONES_CONTROLES', body.id, body.data);
     else if (action === 'setCamionAsignaciones') result = setCamionAsignaciones(body.data);
+    else if (action === 'getCombustibleKiosk')  result = getCombustibleKiosk();
+    else if (action === 'addCombustiblePublica') result = addCombustibleCarga(body.data);
+    else if (action === 'addCombustibleManual') result = addCombustibleManual(body.data);
+    else if (action === 'updateCombustible')    result = updateCombustible(body.id, body.data);
+    else if (action === 'deleteCombustible')    result = deleteRow('COMBUSTIBLE', body.id);
+    else if (action === 'saveCombustiblePerfil') result = saveCombustiblePerfil(body.data);
     else if (action === 'addVelocidad')        result = sgAddRow('VELOCIDAD_REPORTES', VEL_HEADERS, body.data);
     else if (action === 'deleteVelocidad')     result = deleteRow('VELOCIDAD_REPORTES', body.id);
     else if (action === 'saveVehiculoDocs')    result = saveVehiculoDocs(body.data);
@@ -5633,6 +5785,8 @@ function getAllData() {
   var velSheet = sgSheet('VELOCIDAD_REPORTES', VEL_HEADERS);
   var vehDocSheet = sgSheet('VEHICULOS_DOCS', VEHDOC_HEADERS);
   var mantSheet = sgSheet('MANTENIMIENTO', MANT_HEADERS);
+  var combSheet = sgSheet('COMBUSTIBLE', COMB_HEADERS);
+  var combPerfSheet = sgSheet('COMBUSTIBLE_PERFIL', COMB_PERFIL_HEADERS);
   getOrCreateConfigSheet();
   getOrCreateUsersSheet();
   return {
@@ -5669,6 +5823,8 @@ function getAllData() {
     velocidad: sheetToJson(velSheet),
     vehiculosDocs: sheetToJson(vehDocSheet),
     mantenimiento: sheetToJson(mantSheet),
+    combustible: sheetToJson(combSheet),
+    combustiblePerfil: sheetToJson(combPerfSheet),
     config:       getConfig()
   };
 }
@@ -6801,6 +6957,170 @@ function getVehiculoDocFoto(data) {
   return { success: true, dataUrl: '' };
 }
 
+// ── Control de combustible (cargas registradas por los choferes + perfil de cada camión) ──
+var COMB_HEADERS = ['fecha','hora','camion_id','numero','patente','quien','km','litros','precio_total','precio_litro','lleno','observaciones','origen'];
+var COMB_PERFIL_HEADERS = ['camion_id','modelo','anio','objetivo_kml','tanque_l'];
+
+function combNum(v) {
+  if (v === '' || v === null || v === undefined) return '';
+  var n = Number(String(v).replace(',', '.'));
+  return isNaN(n) ? '' : n;
+}
+// Minúsculas, sin tildes y sin espacios repetidos: para comparar nombres con la nómina
+function combNorm(s) {
+  var t = String(s == null ? '' : s).toLowerCase();
+  var from = 'áàäâãéèëêíìïîóòöôõúùüûñ', to = 'aaaaaeeeeiiiiooooouuuun';
+  var out = '';
+  for (var i = 0; i < t.length; i++) {
+    var k = from.indexOf(t.charAt(i));
+    out += k > -1 ? to.charAt(k) : t.charAt(i);
+  }
+  return out.replace(/ +/g, ' ').replace(/^ +| +$/g, '');
+}
+function combMediana(arr) {
+  if (!arr.length) return 0;
+  var a = arr.slice().sort(function(x, y) { return x - y; });
+  var m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+// Datos para el enlace público: nómina (para elegir el nombre) y camiones con su último km
+function getCombustibleKiosk() {
+  var cargas = sheetToJson(sgSheet('COMBUSTIBLE', COMB_HEADERS));
+  var perfil = sheetToJson(sgSheet('COMBUSTIBLE_PERFIL', COMB_PERFIL_HEADERS));
+  var ult = {};
+  cargas.forEach(function(c) {
+    var id = String(c.camion_id), km = Number(c.km);
+    if (isNaN(km)) return;
+    if (!ult[id] || km > ult[id].km) ult[id] = { km: km, fecha: c.fecha };
+  });
+  var camiones = sheetToJson(sgSheet('CAMIONES_LISTA', CAM_LISTA_HEADERS)).filter(function(c) {
+    return (c.numero || c.patente) && String(c.activo) !== 'No';
+  }).map(function(c) {
+    var id = String(c.__ID__);
+    return { id: id, numero: c.numero, patente: c.patente, ultimo_km: ult[id] ? ult[id].km : '', ultima_fecha: ult[id] ? ult[id].fecha : '' };
+  });
+  return { employees: sgNomina(), camiones: camiones };
+}
+
+// Guarda una carga enviada desde el enlace público. Valida todo en el servidor.
+function addCombustibleCarga(data) {
+  if (!data) return { error: 'Sin datos' };
+  var quien = audTexto(data.quien, 80);
+  if (!quien) return { error: 'Falta tu nombre' };
+  var qn = combNorm(quien), enNomina = false;
+  sgNomina().forEach(function(e) { if (combNorm(e.nombre) === qn) { enNomina = true; quien = String(e.nombre); } });
+  if (!enNomina) return { error: 'Tu nombre no figura en la nómina. Elegilo de la lista.' };
+  var cam = null;
+  sheetToJson(sgSheet('CAMIONES_LISTA', CAM_LISTA_HEADERS)).forEach(function(c) {
+    if (String(c.__ID__) === String(data.camion_id) && String(c.activo) !== 'No') cam = c;
+  });
+  if (!cam) return { error: 'Camión no encontrado' };
+  var km = combNum(data.km), litros = combNum(data.litros), total = combNum(data.precio_total);
+  if (km === '' || km <= 0 || km > 5000000) return { error: 'El km del tablero no es válido' };
+  if (litros === '' || litros <= 0 || litros > 1000) return { error: 'Los litros cargados no son válidos' };
+  if (total === '' || total <= 0 || total > 100000000) return { error: 'El importe no es válido' };
+  var id = String(cam.__ID__), ult = null;
+  var cargas = sheetToJson(sgSheet('COMBUSTIBLE', COMB_HEADERS));
+  cargas.forEach(function(c) {
+    if (String(c.camion_id) === id) {
+      var k = Number(c.km);
+      if (!isNaN(k) && (ult === null || k > ult)) ult = k;
+    }
+  });
+  if (ult !== null && km <= ult) {
+    return { error: 'El km (' + km + ') no puede ser igual ni menor al último registrado de este camión (' + ult + '). Revisá el tablero.' };
+  }
+  var salto = ult === null ? 0 : km - ult;
+  // Avisos: se guarda igual si la persona confirma que los datos están bien
+  var avisos = [];
+  if (salto > 1500) avisos.push('Pasaron ' + salto + ' km desde la última carga registrada (' + ult + ' km). Revisá que el km esté bien escrito.');
+  var tanque = 0;
+  sheetToJson(sgSheet('COMBUSTIBLE_PERFIL', COMB_PERFIL_HEADERS)).forEach(function(p) {
+    if (String(p.camion_id) === id && Number(p.tanque_l) > 0) tanque = Number(p.tanque_l);
+  });
+  var cap = tanque > 0 ? tanque * 1.15 : 300;
+  if (litros > cap) avisos.push('Cargaste ' + litros + ' litros, más de lo que entra en el tanque (unos ' + Math.round(cap) + ' L).');
+  var ppl = total / litros, ultimos = [];
+  for (var i = cargas.length - 1; i >= 0 && ultimos.length < 10; i--) {
+    var pl = Number(cargas[i].precio_litro);
+    if (!isNaN(pl) && pl > 0) ultimos.push(pl);
+  }
+  if (ultimos.length >= 5) {
+    var med = combMediana(ultimos);
+    if (ppl < med * 0.6 || ppl > med * 1.4) {
+      avisos.push('El precio por litro (' + Math.round(ppl) + ' pesos) es muy distinto al de las últimas cargas (' + Math.round(med) + ' pesos). Revisá el importe y los litros.');
+    }
+  }
+  var confirmado = data.confirmado === true || data.confirmado === 'true';
+  if (avisos.length && !confirmado) return { needsConfirm: true, avisos: avisos };
+  var lleno = (data.lleno === false || data.lleno === 'false' || data.lleno === 'No') ? 'No' : 'Sí';
+  var pplR = Math.round(ppl * 100) / 100;
+  var r = addRow('COMBUSTIBLE', {
+    fecha: sgHoy(), hora: sgAhora(), camion_id: id, numero: cam.numero, patente: cam.patente, quien: quien,
+    km: km, litros: litros, precio_total: total, precio_litro: pplR, lleno: lleno,
+    observaciones: audTexto(data.observaciones, 300), origen: 'Enlace'
+  });
+  if (r && r.success) { r.km_recorridos = salto; r.precio_litro = pplR; r.litros = litros; }
+  return r;
+}
+
+// Carga manual desde la web de administración (sin las validaciones del enlace público)
+function addCombustibleManual(data) {
+  if (!data) return { error: 'Sin datos' };
+  var fecha = String(data.fecha || '').substring(0, 10);
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(fecha)) return { error: 'Fecha inválida' };
+  var cam = null;
+  sheetToJson(sgSheet('CAMIONES_LISTA', CAM_LISTA_HEADERS)).forEach(function(c) { if (String(c.__ID__) === String(data.camion_id)) cam = c; });
+  if (!cam) return { error: 'Camión no encontrado' };
+  var km = combNum(data.km), litros = combNum(data.litros), total = combNum(data.precio_total);
+  if (km === '' || km <= 0 || litros === '' || litros <= 0 || total === '' || total <= 0) return { error: 'Km, litros e importe deben ser mayores a cero' };
+  sgSheet('COMBUSTIBLE', COMB_HEADERS);
+  return addRow('COMBUSTIBLE', {
+    fecha: fecha, hora: audTexto(data.hora, 5) || sgAhora(), camion_id: String(cam.__ID__), numero: cam.numero, patente: cam.patente,
+    quien: audTexto(data.quien, 80), km: km, litros: litros, precio_total: total, precio_litro: Math.round(total / litros * 100) / 100,
+    lleno: (data.lleno === false || data.lleno === 'No') ? 'No' : 'Sí', observaciones: audTexto(data.observaciones, 300), origen: 'Admin'
+  });
+}
+
+function updateCombustible(id, data) {
+  if (!id || !data) return { error: 'Sin datos' };
+  var fila = {};
+  if (data.fecha !== undefined) {
+    var f = String(data.fecha || '').substring(0, 10);
+    if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(f)) return { error: 'Fecha inválida' };
+    fila.fecha = f;
+  }
+  var km = combNum(data.km), litros = combNum(data.litros), total = combNum(data.precio_total);
+  if (km === '' || km <= 0 || litros === '' || litros <= 0 || total === '' || total <= 0) return { error: 'Km, litros e importe deben ser mayores a cero' };
+  fila.km = km; fila.litros = litros; fila.precio_total = total; fila.precio_litro = Math.round(total / litros * 100) / 100;
+  if (data.quien !== undefined) fila.quien = audTexto(data.quien, 80);
+  if (data.lleno !== undefined) fila.lleno = (data.lleno === false || data.lleno === 'No') ? 'No' : 'Sí';
+  if (data.observaciones !== undefined) fila.observaciones = audTexto(data.observaciones, 300);
+  return updateRow('COMBUSTIBLE', id, fila);
+}
+
+// Guarda modelo, año, objetivo de km por litro y capacidad de tanque de cada camión (una fila por camión)
+function saveCombustiblePerfil(data) {
+  if (!data || Object.prototype.toString.call(data.items) !== '[object Array]') return { error: 'Sin datos' };
+  var sheet = sgSheet('COMBUSTIBLE_PERFIL', COMB_PERFIL_HEADERS);
+  var map = {};
+  sheetToJson(sheet).forEach(function(r) { map[String(r.camion_id)] = r; });
+  var out = [];
+  for (var i = 0; i < data.items.length && i < 100; i++) {
+    var it = data.items[i] || {};
+    var cid = audTexto(it.camion_id, 40);
+    if (!cid) continue;
+    var fila = { camion_id: cid, modelo: audTexto(it.modelo, 60), anio: combNum(it.anio), objetivo_kml: combNum(it.objetivo_kml), tanque_l: combNum(it.tanque_l) };
+    var prev = map[cid];
+    var res = prev ? updateRow('COMBUSTIBLE_PERFIL', prev.__ID__, fila) : addRow('COMBUSTIBLE_PERFIL', fila);
+    if (res && res.error) return res;
+    fila.__ID__ = prev ? prev.__ID__ : res.id;
+    out.push(fila);
+  }
+  return { success: true, items: out };
+}
+
 function getCamionesKiosk() {
   var hoy = sgHoy();
   var asign = sheetToJson(sgSheet('CAMIONES_ASIGN', CAM_ASIGN_HEADERS)).filter(function(a) { return a.fecha === hoy; });
@@ -7183,12 +7503,13 @@ document.addEventListener('DOMContentLoaded', () => {
   else if (params.get('equipos') === '1') initEqPublic(params.get('api') || API_URL, params.get('eq') || '');
   else if (params.get('camiones') === '1') initCamPublic(params.get('api') || API_URL, params.get('cam') || '');
   else if (params.get('mantenimiento') === '1') initMtPublic(params.get('api') || API_URL);
+  else if (params.get('combustible') === '1') initCombPublic(params.get('api') || API_URL, params.get('cam') || '');
 });
 
 window.onload = () => {
   const params = new URLSearchParams(location.search);
   // Kiosko y vacaciones ya arrancaron en DOMContentLoaded (modo liviano)
-  if (params.get('fichaje') === '1' || params.get('vacaciones') === '1' || params.get('limpieza') === '1' || params.get('capacitacion') === '1' || params.get('auditoria') === '1' || params.get('racks') === '1' || params.get('equipos') === '1' || params.get('camiones') === '1' || params.get('mantenimiento') === '1') return;
+  if (params.get('fichaje') === '1' || params.get('vacaciones') === '1' || params.get('limpieza') === '1' || params.get('capacitacion') === '1' || params.get('auditoria') === '1' || params.get('racks') === '1' || params.get('equipos') === '1' || params.get('camiones') === '1' || params.get('mantenimiento') === '1' || params.get('combustible') === '1') return;
   const today = new Date().toISOString().split('T')[0];
   ['c_fecha','d_fecha','f_alta','f_art','r_fecha','e_fecha','p_fecha'].forEach(id => {
     const el = document.getElementById(id);
@@ -7372,6 +7693,8 @@ async function loadAllData() {
   vehDocsData = data.vehiculosDocs || [];
   mantenimientoData = data.mantenimiento || [];
   velocidadData = data.velocidad || [];
+  combData = data.combustible || [];
+  combPerfilData = data.combustiblePerfil || [];
   if (data.config && Object.keys(data.config).length) configData = { ...configData, ...data.config };
   orgData = null;
   setSyncStatus('ok', 'Conectado a Google Sheets');
@@ -17676,10 +17999,10 @@ function distAutocompletar() {
 // ═══════════════════════════════════════════════════
 // RENDIMIENTO: render por pestaña, listas limitadas, buscadores con espera
 // ═══════════════════════════════════════════════════
-var TAB_NAMES = ['nomina','analisis','conducta','deposito','distribucion','vacaciones','licencias','reclamos','encuestas','fichadas','ropa','limpieza','capacitaciones','auditorias','racks','equipos','camiones','velocidad','vehdocs','mantenimiento','objetivos','organigrama'];
+var TAB_NAMES = ['nomina','analisis','conducta','deposito','distribucion','vacaciones','licencias','reclamos','encuestas','fichadas','ropa','limpieza','capacitaciones','auditorias','racks','equipos','camiones','velocidad','vehdocs','mantenimiento','combustible','objetivos','organigrama'];
 var _tabsDirty = new Set();
 // Pestañas que se vuelven a dibujar cada vez que se abren (igual que antes)
-var TAB_ALWAYS = { analisis:1, licencias:1, distribucion:1, reclamos:1, encuestas:1, fichadas:1, limpieza:1, capacitaciones:1, auditorias:1, racks:1, equipos:1, camiones:1, velocidad:1, vehdocs:1, mantenimiento:1, objetivos:1, organigrama:1, ropa:1 };
+var TAB_ALWAYS = { analisis:1, licencias:1, distribucion:1, reclamos:1, encuestas:1, fichadas:1, limpieza:1, capacitaciones:1, auditorias:1, racks:1, equipos:1, camiones:1, velocidad:1, vehdocs:1, mantenimiento:1, combustible:1, objetivos:1, organigrama:1, ropa:1 };
 var TAB_RENDER = {
   nomina:        function () { renderNomina(); renderStats(); renderFilters(); },
   analisis:      function () { renderAnalysis(); },
@@ -17701,6 +18024,7 @@ var TAB_RENDER = {
   velocidad:     function () { renderVelocidad(); },
   vehdocs:       function () { renderVehDocs(); },
   mantenimiento: function () { renderMantenimiento(); },
+  combustible:   function () { renderCombustible(); },
   objetivos:     function () { renderObjetivos(); },
   organigrama:   function () { renderOrganigrama(); }
 };
@@ -19326,6 +19650,605 @@ async function visCargarClientes() {
   if (!confirm('¿Cargar ' + VIS_CLIENTES_SEED.length + ' clientes? Reemplaza la lista actual.')) return;
   var r = await apiCall('importarClientesVisitas', { data: { clientes: VIS_CLIENTES_SEED } });
   if (r && !r.error) { showToast(r.n + ' clientes cargados ✓', 'success'); visCargar(); } else showToast((r && r.error) || 'No se pudo cargar', 'error');
+}
+</script>
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// CONTROL DE COMBUSTIBLE
+// Las cargas las registran los choferes desde un enlace/QR (hoja COMBUSTIBLE).
+// Todo el análisis (km recorridos, rendimiento, comparación con meses anteriores
+// y con el objetivo de cada camión) se calcula acá a partir de esas cargas.
+// ═══════════════════════════════════════════════════════════════════
+var combData = combData || [];
+var combPerfilData = combPerfilData || [];
+var combEditId = null;
+
+// Umbrales del análisis (todos en un solo lugar para ajustarlos fácil)
+const COMB_CFG = {
+  saltoKm: 1500,       // más km que esto entre dos cargas → se marca para revisar
+  histRojo: 15,        // % más de consumo que los meses anteriores → rojo
+  histAmarillo: 8,     // % más de consumo que los meses anteriores → amarillo
+  objRojo: -10,        // % por debajo del objetivo → rojo
+  tramoBajo: 0.70,     // un tramo que rinde menos del 70% de lo esperado → rojo
+  tramoAlto: 1.8,      // un tramo que rinde más de 1,8 veces lo esperado → revisar
+  precioDesvio: 0.35   // $/litro que se aleja más de 35% de la mediana del mes → revisar
+};
+
+// Objetivos de referencia (km por litro) para reparto urbano con carga, por modelo.
+// Surgen de consumos reales reportados por usuarios y datos de fabricantes; son editables.
+const COMB_FAM = {
+  accelo:       { nombre: 'MB Accelo',         base: 5.5, tanque: 150 },
+  '710':        { nombre: 'MB 710',            base: 4.5, tanque: 0 },
+  sprinter:     { nombre: 'MB Sprinter',       base: 8.0, tanque: 0 },
+  sprinter_hel: { nombre: 'MB Sprinter heladera', base: 7.0, tanque: 0 },
+  iveco:        { nombre: 'Iveco',             base: 7.0, tanque: 0 }
+};
+// Modelo y año de cada unidad según la lista de camiones de la empresa (el año se estima por la patente)
+const COMB_SEED = {
+  'AH090YJ': { modelo: 'MB Accelo', anio: 2025, fam: 'accelo' },
+  'AG605WH': { modelo: 'MB Accelo', anio: 2024, fam: 'accelo' },
+  'LVO862':  { modelo: 'MB 710', anio: 2012, fam: '710' },
+  'MID020':  { modelo: 'MB 710', anio: 2013, fam: '710' },
+  'NBZ129':  { modelo: 'MB 710', anio: 2013, fam: '710' },
+  'FZM359':  { modelo: 'MB 710', anio: 2006, fam: '710' },
+  'HCC951':  { modelo: 'MB 710', anio: 2008, fam: '710' },
+  'KPF019':  { modelo: 'MB 710', anio: 2011, fam: '710' },
+  'ONB580':  { modelo: 'Sprinter', anio: 2015, fam: 'sprinter' },
+  'AF813VQ': { modelo: 'Sprinter heladera', anio: 2023, fam: 'sprinter_hel' },
+  'AE301UR': { modelo: 'Iveco', anio: 2020, fam: 'iveco' }
+};
+
+// ── Utilidades ──
+function combNum(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = parseFloat(String(v).replace(',', '.'));
+  return isNaN(n) ? null : n;
+}
+function combFmtN(n, d) { d = d || 0; return (n === null || n === undefined || isNaN(n)) ? '—' : n.toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function combFmtM(n) { return (n === null || n === undefined || isNaN(n)) ? '—' : '$ ' + n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function combFmtPct(p) { return (p > 0 ? '+' : '') + p.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'; }
+function combSum(arr, f) { return arr.reduce((s, x) => s + (f(x) || 0), 0); }
+function combMediana(arr) {
+  if (!arr.length) return null;
+  const a = [...arr].sort((x, y) => x - y), m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+function combMesNombre(m) {
+  const n = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const [y, mm] = String(m).split('-'); return (n[parseInt(mm, 10) - 1] || m) + ' ' + y;
+}
+function combMesAnterior(m, k) {
+  let [y, mm] = m.split('-').map(Number); mm -= k;
+  while (mm < 1) { mm += 12; y--; }
+  return y + '-' + String(mm).padStart(2, '0');
+}
+function combLink(id) { return sgBase() + '?combustible=1' + (id ? '&cam=' + encodeURIComponent(id) : '') + '&api=' + encodeURIComponent(API_URL); }
+function combCamionesActivos() { return camOrden(camListaData.filter(c => c.activo !== 'No')); }
+function combCamNom(id) {
+  const c = camListaData.find(x => String(x.__ID__) === String(id));
+  return c ? camNom(c) : 'Camión eliminado';
+}
+
+// ── Perfil del camión: modelo, año, objetivo ──
+function combFamDe(t) {
+  const s = kioskNormalizar(t || '');
+  if (!s) return '';
+  if (s.includes('accelo')) return 'accelo';
+  if (s.includes('sprinter')) return /hel|heladera|frio|refriger|termic/.test(s) ? 'sprinter_hel' : 'sprinter';
+  if (s.includes('iveco') || s.includes('daily') || s.includes('tector')) return 'iveco';
+  if (/(^|[^0-9])710([^0-9]|$)/.test(s)) return '710';
+  return '';
+}
+// Las unidades viejas consumen algo más: se descuenta un poco del objetivo base
+function combFactorEdad(anio) {
+  if (!anio) return 1;
+  const e = new Date().getFullYear() - anio;
+  return e >= 15 ? 0.94 : e >= 9 ? 0.97 : 1;
+}
+function combObjSugerido(fam, anio) {
+  const f = COMB_FAM[fam];
+  return f ? Math.round(f.base * combFactorEdad(anio) * 10) / 10 : null;
+}
+function combPerfilDe(camId) {
+  const cam = camListaData.find(c => String(c.__ID__) === String(camId)) || {};
+  const pat = String(cam.patente || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const seed = COMB_SEED[pat] || null;
+  const saved = combPerfilData.find(p => String(p.camion_id) === String(camId)) || null;
+  const val = k => (saved && String(saved[k] == null ? '' : saved[k]).trim() !== '') ? saved[k] : null;
+  const modelo = val('modelo') || (seed ? seed.modelo : '');
+  const anio = combNum(val('anio')) || (seed ? seed.anio : null);
+  const fam = combFamDe(modelo) || (seed ? seed.fam : '');
+  let obj = combNum(val('objetivo_kml')), origen = 'Guardado';
+  if (!(obj > 0)) { obj = fam ? combObjSugerido(fam, anio) : null; origen = obj ? 'Sugerido' : 'Sin objetivo'; }
+  let tanque = combNum(val('tanque_l'));
+  if (!(tanque > 0)) tanque = fam && COMB_FAM[fam].tanque ? COMB_FAM[fam].tanque : null;
+  return { modelo, anio, fam, obj: obj > 0 ? obj : null, origen, tanque, guardado: !!saved };
+}
+
+// ── Motor de análisis ──
+function combRegistros() {
+  return combData.map(r => ({
+    id: r.__ID__, camion_id: String(r.camion_id), fecha: licDia(r.fecha), hora: String(r.hora || ''), quien: r.quien || '',
+    km: combNum(r.km), litros: combNum(r.litros), total: combNum(r.precio_total) || 0, ppl: combNum(r.precio_litro),
+    lleno: String(r.lleno) !== 'No', obs: r.observaciones || '', origen: r.origen || ''
+  })).filter(r => r.fecha && r.km !== null && r.litros !== null && r.litros > 0);
+}
+// Recorre las cargas de un camión en orden y calcula: km desde la carga anterior, tramos
+// entre tanques llenos (km / litros) y las alertas de cada carga.
+function combAnalizarCamion(id, regs) {
+  regs.sort((a, b) => (a.fecha + ' ' + a.hora).localeCompare(b.fecha + ' ' + b.hora) || a.km - b.km);
+  const perf = combPerfilDe(id);
+  const recs = [], segs = [];
+  let prev = null, anchor = null, accL = 0, accT = 0;
+  regs.forEach(r => {
+    const x = Object.assign({}, r, { dist: null, flags: [], seg: null, valido: true });
+    if (prev && r.km <= prev.km) {
+      x.valido = false;
+      x.flags.push({ n: 2, t: 'Km menor o igual al registro anterior (' + combFmtN(prev.km) + ' km)' });
+    } else {
+      if (prev) {
+        x.dist = r.km - prev.km;
+        if (x.dist > COMB_CFG.saltoKm) x.flags.push({ n: 1, t: 'Salto grande de km (+' + combFmtN(x.dist) + ' km desde la carga anterior)' });
+        if (prev.fecha === r.fecha) x.flags.push({ n: 1, t: 'Segunda carga del mismo día' });
+      }
+      if (anchor) { accL += r.litros; accT += r.total; }
+      if (r.lleno) {
+        if (anchor) {
+          const km = r.km - anchor.km;
+          if (km > 0 && accL > 0) {
+            x.seg = { km, litros: accL, total: accT, kml: km / accL };
+            segs.push({ km, litros: accL, total: accT, kml: km / accL, mes: r.fecha.slice(0, 7), id: r.id });
+          }
+        }
+        anchor = r; accL = 0; accT = 0;
+      }
+      prev = r;
+    }
+    if (r.litros > (perf.tanque ? perf.tanque * 1.15 : 300)) x.flags.push({ n: 1, t: 'Litros por encima de la capacidad del tanque' });
+    recs.push(x);
+  });
+  // Alertas por rendimiento de cada tramo (contra el objetivo, o contra el propio histórico del camión)
+  const ref = perf.obj || (segs.length >= 3 ? combMediana(segs.map(s => s.kml)) : null);
+  if (ref) recs.forEach(x => {
+    if (!x.seg) return;
+    const ratio = x.seg.kml / ref;
+    if (ratio < COMB_CFG.tramoBajo) x.flags.push({ n: 2, t: 'Rindió ' + combFmtN(x.seg.kml, 1) + ' km/l, ' + combFmtN((1 - ratio) * 100, 0) + '% menos de lo esperado (' + combFmtN(ref, 1) + '): revisar posible pérdida, desvío de combustible o km mal cargado' });
+    else if (ratio > COMB_CFG.tramoAlto) x.flags.push({ n: 1, t: 'Rindió ' + combFmtN(x.seg.kml, 1) + ' km/l, mucho más de lo esperado: ¿falta registrar una carga o el km está mal?' });
+  });
+  return { id, perf, recs, segs };
+}
+function combAnalisis() {
+  const porCam = {};
+  combRegistros().forEach(r => (porCam[r.camion_id] = porCam[r.camion_id] || []).push(r));
+  const out = {};
+  Object.keys(porCam).forEach(id => { out[id] = combAnalizarCamion(id, porCam[id]); });
+  // Precio por litro que se aleja mucho de lo normal del mes (en toda la flota)
+  const porMes = {};
+  Object.values(out).forEach(a => a.recs.forEach(x => { if (x.ppl > 0) (porMes[x.fecha.slice(0, 7)] = porMes[x.fecha.slice(0, 7)] || []).push(x.ppl); }));
+  Object.values(out).forEach(a => a.recs.forEach(x => {
+    const arr = porMes[x.fecha.slice(0, 7)];
+    if (!x.ppl || !arr || arr.length < 5) return;
+    const med = combMediana(arr);
+    if (Math.abs(x.ppl / med - 1) > COMB_CFG.precioDesvio) x.flags.push({ n: 1, t: 'Precio por litro atípico (' + combFmtM(x.ppl) + ' contra ' + combFmtM(med) + ' de mediana del mes)' });
+  }));
+  return out;
+}
+function combResumenMes(an, mes) {
+  const recsMes = an.recs.filter(r => r.fecha.slice(0, 7) === mes);
+  const segsMes = an.segs.filter(s => s.mes === mes);
+  const kmS = combSum(segsMes, s => s.km), litS = combSum(segsMes, s => s.litros), totS = combSum(segsMes, s => s.total);
+  const litros = combSum(recsMes, r => r.litros), gasto = combSum(recsMes, r => r.total);
+  const kml = kmS > 0 && litS > 0 ? kmS / litS : null;
+  return {
+    mes, recsMes, litros, gasto, cargas: recsMes.length,
+    km: combSum(recsMes.filter(r => r.valido), r => r.dist || 0),
+    kmSeg: kmS, litSeg: litS, kml, costoKm: kmS > 0 ? totS / kmS : null,
+    ppl: litros > 0 ? gasto / litros : null
+  };
+}
+// Promedio de hasta los 3 meses anteriores con datos (para saber si este mes se consumió de más)
+function combHistorial(an, mes) {
+  const meses = [...new Set(an.recs.map(r => r.fecha.slice(0, 7)))].filter(m => m < mes).sort();
+  const res = meses.map(m => combResumenMes(an, m)).filter(r => r.kml);
+  const ult = res.slice(-3);
+  if (!ult.length) return null;
+  return {
+    kml: combSum(ult, r => r.kmSeg) / combSum(ult, r => r.litSeg),
+    litrosProm: combSum(ult, r => r.litros) / ult.length,
+    meses: ult.map(r => r.mes)
+  };
+}
+// Estado del camión en el mes: 0 normal, 1 atención, 2 alerta (rojo)
+function combEstado(res, hist, perf) {
+  const e = { nivel: 0, motivos: [], dObj: null, dHist: null, dLitros: null };
+  if (perf.obj && res.kml) e.dObj = (res.kml / perf.obj - 1) * 100;
+  if (hist && res.kml) e.dHist = (hist.kml / res.kml - 1) * 100;
+  if (hist && hist.litrosProm > 0) e.dLitros = (res.litros / hist.litrosProm - 1) * 100;
+  if (e.dHist !== null) {
+    if (e.dHist > COMB_CFG.histRojo) { e.nivel = 2; e.motivos.push('Consumió ' + combFmtPct(e.dHist) + ' más por km que en meses anteriores'); }
+    else if (e.dHist > COMB_CFG.histAmarillo) { e.nivel = Math.max(e.nivel, 1); e.motivos.push('Consumió ' + combFmtPct(e.dHist) + ' más por km que en meses anteriores'); }
+  }
+  if (e.dObj !== null) {
+    if (e.dObj < COMB_CFG.objRojo) { e.nivel = 2; e.motivos.push('Está ' + combFmtN(Math.abs(e.dObj), 1) + '% por debajo del objetivo'); }
+    else if (e.dObj < 0) e.nivel = Math.max(e.nivel, 1);
+  }
+  const rojas = res.recsMes.filter(r => r.flags.some(f => f.n === 2)).length;
+  if (rojas) { e.nivel = 2; e.motivos.push(rojas + (rojas === 1 ? ' carga con alerta' : ' cargas con alerta')); }
+  return e;
+}
+
+// ── Panel de administración ──
+function combTab(t, el) {
+  document.querySelectorAll('#combTabs .dtab').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.comb-p').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  $a('combp-' + t).classList.add('active');
+  renderCombustible();
+}
+function renderCombustible() {
+  if (!$a('panel-combustible')) return;
+  const m = $a('combMes'); if (!m.value) m.value = licHoyISO().slice(0, 7);
+  const act = document.querySelector('.comb-p.active');
+  const id = act ? act.id : 'combp-analisis';
+  if (id === 'combp-analisis') renderCombAnalisis();
+  else if (id === 'combp-reg') renderCombReg();
+  else renderCombFlota();
+}
+function combBadge(txt, cls) { return '<span class="badge ' + cls + '">' + licEsc(txt) + '</span>'; }
+function combFilasAnalisis(an, mes) {
+  const camiones = combCamionesActivos();
+  const ids = new Set(camiones.map(c => String(c.__ID__)));
+  Object.keys(an).forEach(id => { if (!ids.has(id) && an[id].recs.some(r => r.fecha.slice(0, 7) === mes)) { const c = camListaData.find(x => String(x.__ID__) === id); if (c) camiones.push(c); } });
+  return camiones.map(c => {
+    const id = String(c.__ID__), perf = combPerfilDe(id), a = an[id] || { id, perf, recs: [], segs: [] };
+    const res = combResumenMes(a, mes), hist = combHistorial(a, mes), est = combEstado(res, hist, perf);
+    return { cam: c, id, perf, res, hist, est };
+  });
+}
+function renderCombAnalisis() {
+  const tb = $a('combATbody'); if (!tb) return;
+  const mes = $a('combMes').value || licHoyISO().slice(0, 7);
+  combLinkBoxRender();
+  const an = combAnalisis();
+  const filas = combFilasAnalisis(an, mes);
+  const conDatos = filas.filter(f => f.res.cargas > 0);
+  const totL = combSum(conDatos, f => f.res.litros), totG = combSum(conDatos, f => f.res.gasto), totKm = combSum(conDatos, f => f.res.km);
+  const kmS = combSum(conDatos, f => f.res.kmSeg), litS = combSum(conDatos, f => f.res.litSeg);
+  const rojos = conDatos.filter(f => f.est.nivel === 2).length;
+  const mas = [...conDatos].sort((a, b) => b.res.litros - a.res.litros)[0];
+  const peor = [...conDatos].filter(f => f.est.dObj !== null).sort((a, b) => a.est.dObj - b.est.dObj)[0];
+  $a('combStats').innerHTML =
+    sgCard('⛽', combFmtN(totL, 0) + ' L', 'Litros cargados en ' + combMesNombre(mes)) +
+    sgCard('💲', combFmtM(totG), 'Gasto en combustible') +
+    sgCard('🛣️', combFmtN(totKm, 0) + ' km', 'Km recorridos por la flota') +
+    sgCard('📊', kmS > 0 && litS > 0 ? combFmtN(kmS / litS, 2) + ' km/l' : '—', 'Rendimiento de la flota') +
+    sgCard('🔥', mas ? licEsc(camNom(mas.cam)) : '—', 'Camión que más consumió' + (mas ? ' (' + combFmtN(mas.res.litros, 0) + ' L)' : '')) +
+    sgCard('🎯', peor && peor.est.dObj < 0 ? combFmtPct(peor.est.dObj) : '—', 'Mayor desvío vs objetivo' + (peor && peor.est.dObj < 0 ? ' (' + licEsc(camNom(peor.cam)) + ')' : '')) +
+    sgCard('🚨', rojos, 'Camiones en alerta roja', rojos ? 'var(--danger)' : 'var(--success)');
+  const hayHist = conDatos.some(f => f.hist);
+  $a('combAviso').innerHTML = !conDatos.length
+    ? '<div class="link-box" style="font-family:inherit">📭 Todavía no hay cargas registradas en ' + licEsc(combMesNombre(mes)) + '. Compartí el enlace o pegá el QR en cada camión para empezar.</div>'
+    : (!hayHist ? '<div class="link-box" style="font-family:inherit">📌 Todavía no hay meses anteriores para comparar. Cuando haya al menos un mes completo cargado, el mes siguiente se compara solo y marca en rojo los consumos fuera de lo normal. Mientras tanto se compara contra el objetivo de cada camión.</div>' : '');
+  if (!filas.length) { tb.innerHTML = '<tr><td colspan="10"><div class="empty-state"><div class="icon">🚚</div><p>No hay camiones cargados</p></div></td></tr>'; }
+  else {
+    const orden = [...filas].sort((a, b) => b.res.litros - a.res.litros || String(a.cam.numero).localeCompare(String(b.cam.numero), undefined, { numeric: true }));
+    tb.innerHTML = orden.map(f => {
+      const { cam, perf, res, hist, est } = f;
+      if (!res.cargas) return '<tr style="opacity:.6"><td><b>' + licEsc(camNom(cam)) + '</b><div style="font-size:11px;color:var(--text3)">' + licEsc(perf.modelo || '') + (perf.anio ? ' · ' + perf.anio : '') + '</div></td><td colspan="9" style="color:var(--text3)">Sin cargas registradas este mes</td></tr>';
+      const esMas = mas && mas.id === f.id && conDatos.length > 1;
+      const objB = est.dObj === null ? '<span style="color:var(--text3)">—</span>' : (est.dObj >= 0 ? combBadge('Cumple ' + combFmtPct(est.dObj), 'badge-green') : est.dObj >= COMB_CFG.objRojo ? combBadge('Por debajo ' + combFmtPct(est.dObj), 'badge-yellow') : combBadge('No cumple ' + combFmtPct(est.dObj), 'badge-red'));
+      const histB = !hist ? '<span style="color:var(--text3);font-size:12px">Sin meses anteriores</span>'
+        : est.dHist === null ? '—'
+        : est.dHist > COMB_CFG.histRojo ? combBadge('Consumo irregular ' + combFmtPct(est.dHist), 'badge-red')
+        : est.dHist > COMB_CFG.histAmarillo ? combBadge(combFmtPct(est.dHist) + ' más', 'badge-yellow')
+        : est.dHist < -COMB_CFG.histAmarillo ? combBadge(combFmtPct(est.dHist) + ' menos', 'badge-green')
+        : combBadge('Normal ' + combFmtPct(est.dHist), 'badge-green');
+      const litB = est.dLitros === null ? '<span style="color:var(--text3)">—</span>' : '<span style="font-weight:600;color:' + (est.dLitros > 20 ? 'var(--danger)' : est.dLitros < -20 ? 'var(--success)' : 'var(--text)') + '">' + combFmtPct(est.dLitros) + '</span>';
+      const estB = est.nivel === 2 ? combBadge('🚨 Alerta', 'badge-red') : est.nivel === 1 ? combBadge('Atención', 'badge-yellow') : combBadge('Normal', 'badge-green');
+      return '<tr class="' + (est.nivel === 2 ? 'comb-row-red' : est.nivel === 1 ? 'comb-row-yellow' : '') + '">' +
+        '<td><b>' + licEsc(camNom(cam)) + '</b>' + (esMas ? ' <span title="Camión que más litros cargó">🔥</span>' : '') +
+        '<div style="font-size:11px;color:var(--text3)">' + licEsc(perf.modelo || 'Sin modelo') + (perf.anio ? ' · ' + perf.anio : '') + ' · ' + res.cargas + (res.cargas === 1 ? ' carga' : ' cargas') + '</div>' +
+        (est.motivos.length ? '<div style="font-size:11px;color:var(--danger);margin-top:2px">' + est.motivos.map(licEsc).join(' · ') + '</div>' : '') + '</td>' +
+        '<td><b>' + combFmtN(res.litros, 1) + ' L</b></td>' +
+        '<td>' + combFmtM(res.gasto) + '<div style="font-size:11px;color:var(--text3)">' + (res.ppl ? combFmtM(res.ppl) + '/L' : '') + (res.costoKm ? ' · ' + combFmtM(res.costoKm) + '/km' : '') + '</div></td>' +
+        '<td>' + (res.km ? combFmtN(res.km, 0) + ' km' : '—') + '</td>' +
+        '<td>' + (res.kml ? '<b>' + combFmtN(res.kml, 2) + ' km/l</b><div style="font-size:11px;color:var(--text3)">' + combFmtN(100 / res.kml, 1) + ' L/100 km</div>' : '<span style="color:var(--text3);font-size:12px">Falta un tramo entre tanques llenos</span>') + '</td>' +
+        '<td>' + (perf.obj ? combFmtN(perf.obj, 1) + ' km/l' + (perf.origen === 'Sugerido' ? '<div style="font-size:11px;color:var(--text3)">sugerido</div>' : '') : '<span style="color:var(--text3);font-size:12px">Sin objetivo</span>') + '</td>' +
+        '<td>' + objB + '</td><td>' + histB + '</td><td>' + litB + '</td><td>' + estB + '</td></tr>';
+    }).join('');
+  }
+  // Cargas a revisar
+  const rev = [];
+  filas.forEach(f => f.res.recsMes.forEach(r => { if (r.flags.length) rev.push({ f, r }); }));
+  rev.sort((a, b) => Math.max(...b.r.flags.map(x => x.n)) - Math.max(...a.r.flags.map(x => x.n)) || b.r.fecha.localeCompare(a.r.fecha));
+  $a('combRevTitulo').textContent = '🔎 Cargas a revisar de ' + combMesNombre(mes) + (rev.length ? ' (' + rev.length + ')' : '');
+  $a('combRevTbody').innerHTML = rev.length ? rev.map(({ f, r }) => {
+    const rojo = r.flags.some(x => x.n === 2);
+    return '<tr class="' + (rojo ? 'comb-row-red' : 'comb-row-yellow') + '"><td>' + fmtDate(r.fecha) + '</td><td>' + licEsc(camNom(f.cam)) + '</td><td>' + licEsc(r.quien) + '</td>' +
+      '<td>' + combFmtN(r.km, 0) + '</td><td>' + combFmtN(r.litros, 1) + ' L</td><td>' + combFmtM(r.total) + '</td>' +
+      '<td>' + r.flags.map(x => '<div style="margin-bottom:3px">' + combBadge(x.n === 2 ? 'Alerta' : 'Revisar', x.n === 2 ? 'badge-red' : 'badge-yellow') + ' <span style="font-size:12px">' + licEsc(x.t) + '</span></div>').join('') + '</td>' +
+      '<td style="white-space:nowrap"><button class="btn btn-secondary btn-sm" onclick="combOpenModal(\'' + licEsc(r.id) + '\')">✏️</button> <button class="btn btn-danger btn-sm" onclick="combEliminar(\'' + licEsc(r.id) + '\')">🗑</button></td></tr>';
+  }).join('') : '<tr><td colspan="8"><div class="empty-state"><div class="icon">✅</div><p>No hay cargas para revisar en este mes</p></div></td></tr>';
+  combRenderHist(an, mes);
+}
+function combRenderHist(an, mes) {
+  const meses = []; for (let i = 5; i >= 0; i--) meses.push(combMesAnterior(mes, i));
+  const filas = combCamionesActivos().map(c => {
+    const id = String(c.__ID__), a = an[id], perf = combPerfilDe(id);
+    const celdas = meses.map(m => {
+      const r = a ? combResumenMes(a, m) : null;
+      if (!r || !r.kml) return '<td style="color:var(--text3)">—</td>';
+      const col = perf.obj ? (r.kml >= perf.obj ? 'var(--success)' : r.kml / perf.obj - 1 < COMB_CFG.objRojo / 100 ? 'var(--danger)' : 'var(--warning)') : 'var(--text)';
+      return '<td style="font-weight:600;color:' + col + '">' + combFmtN(r.kml, 2) + '</td>';
+    }).join('');
+    return '<tr><td><b>' + licEsc(camNom(c)) + '</b></td>' + celdas + '<td>' + (perf.obj ? combFmtN(perf.obj, 1) : '—') + '</td></tr>';
+  }).join('');
+  $a('combHistTable').innerHTML = '<thead><tr><th>Camión</th>' + meses.map(m => '<th>' + licEsc(combMesNombre(m)) + '</th>').join('') + '<th>Objetivo</th></tr></thead><tbody>' + (filas || '<tr><td colspan="8">Sin camiones</td></tr>') + '</tbody>';
+}
+function combLinkBoxRender() {
+  sgLinkBox('combLinkBox', 'Enlace para que los choferes registren las cargas de combustible', combLink(),
+    'Abrilo desde el celular o imprimí el QR de cada camión (botón “QR de cada camión”) y pegalo cerca del tablero: al escanearlo ya queda elegido el camión.',
+    'Registrá la carga de combustible:', 'Carga de combustible');
+}
+
+// ── Registro de cargas ──
+function combRegFiltrados() {
+  const an = combAnalisis(), cam = $a('combRFCamion').value, q = kioskNormalizar($a('combRFQuien').value || ''), d1 = $a('combRFDesde').value, d2 = $a('combRFHasta').value;
+  const lista = [];
+  Object.values(an).forEach(a => a.recs.forEach(r => lista.push(Object.assign({ perf: a.perf }, r))));
+  return lista.filter(r => (!cam || r.camion_id === cam) && (!q || kioskNormalizar(r.quien).includes(q)) && (!d1 || r.fecha >= d1) && (!d2 || r.fecha <= d2))
+    .sort((a, b) => (b.fecha + ' ' + b.hora).localeCompare(a.fecha + ' ' + a.hora));
+}
+function renderCombReg() {
+  const tb = $a('combRTbody'); if (!tb) return;
+  const fs = $a('combRFCamion'), cur = fs.value;
+  fs.innerHTML = '<option value="">Todos los camiones</option>' + camOrden(camListaData).map(c => '<option value="' + licEsc(c.__ID__) + '">' + licEsc(camNom(c)) + '</option>').join('');
+  fs.value = cur;
+  const rows = combRegFiltrados();
+  if (!rows.length) { tb.innerHTML = '<tr><td colspan="11"><div class="empty-state"><div class="icon">⛽</div><p>No hay cargas registradas</p></div></td></tr>'; return; }
+  tb.innerHTML = rows.slice(0, 500).map(r => {
+    const rojo = r.flags.some(x => x.n === 2), amar = r.flags.length && !rojo;
+    return '<tr class="' + (rojo ? 'comb-row-red' : amar ? 'comb-row-yellow' : '') + '" title="' + licEsc(r.flags.map(x => x.t).join(' | ')) + '"><td>' + fmtDate(r.fecha) + '<div style="font-size:11px;color:var(--text3)">' + licEsc(r.hora) + (r.origen === 'Admin' ? ' · manual' : '') + '</div></td>' +
+      '<td>' + licEsc(combCamNom(r.camion_id)) + '</td><td>' + licEsc(r.quien) + '</td><td>' + combFmtN(r.km, 0) + '</td>' +
+      '<td>' + (r.dist ? combFmtN(r.dist, 0) + ' km' : '—') + '</td><td>' + combFmtN(r.litros, 1) + ' L</td><td>' + combFmtM(r.total) + '</td><td>' + (r.ppl ? combFmtM(r.ppl) : '—') + '</td>' +
+      '<td>' + (r.seg ? combFmtN(r.seg.kml, 2) + ' km/l' : '—') + '</td><td>' + (r.lleno ? 'Sí' : 'Parcial') + '</td>' +
+      '<td style="white-space:nowrap"><button class="btn btn-secondary btn-sm" onclick="combOpenModal(\'' + licEsc(r.id) + '\')">✏️</button> <button class="btn btn-danger btn-sm" onclick="combEliminar(\'' + licEsc(r.id) + '\')">🗑</button></td></tr>';
+  }).join('') + (rows.length > 500 ? '<tr><td colspan="11" style="text-align:center;color:var(--text3)">Se muestran las últimas 500 cargas: usá los filtros para ver otras.</td></tr>' : '');
+}
+function combOpenModal(id) {
+  if (!API_URL) { showToast('Conectá el sistema con Google Sheets para registrar cargas', 'error'); return; }
+  combEditId = id || null;
+  const r = id ? combData.find(x => String(x.__ID__) === String(id)) : null;
+  $a('combModalTitle').textContent = r ? '✏️ Editar carga de combustible' : '⛽ Registrar carga de combustible';
+  $a('comb_camion').innerHTML = '<option value="">Elegí el camión...</option>' + combCamionesActivos().map(c => '<option value="' + licEsc(c.__ID__) + '">' + licEsc(camNom(c)) + '</option>').join('');
+  $a('comb_quien_list').innerHTML = (employees || []).map(e => '<option value="' + licEsc(e.nombre) + '">').join('');
+  $a('comb_fecha').value = r ? licDia(r.fecha) : licHoyISO();
+  $a('comb_camion').value = r ? String(r.camion_id) : '';
+  $a('comb_camion').disabled = !!r;
+  $a('comb_quien').value = r ? (r.quien || '') : '';
+  $a('comb_km').value = r ? r.km : ''; $a('comb_litros').value = r ? r.litros : ''; $a('comb_total').value = r ? r.precio_total : '';
+  $a('comb_lleno').value = r && String(r.lleno) === 'No' ? 'No' : 'Sí';
+  $a('comb_obs').value = r ? (r.observaciones || '') : '';
+  $a('combModal').classList.add('open');
+}
+async function combGuardar() {
+  const camId = $a('comb_camion').value, fecha = $a('comb_fecha').value;
+  const km = combNum($a('comb_km').value), litros = combNum($a('comb_litros').value), total = combNum($a('comb_total').value);
+  if (!fecha || !camId || !(km > 0) || !(litros > 0) || !(total > 0)) { showToast('Completá fecha, camión, km, litros e importe', 'error'); return; }
+  const data = { fecha, camion_id: camId, quien: $a('comb_quien').value.trim(), km, litros, precio_total: total, lleno: $a('comb_lleno').value, observaciones: $a('comb_obs').value.trim() };
+  const res = combEditId ? await apiCall('updateCombustible', { id: combEditId, data }) : await apiCall('addCombustibleManual', { data });
+  if (!res || res.error || !res.success) { showToast('Error: ' + ((res && res.error) || 'sin conexión'), 'error'); return; }
+  const cam = camListaData.find(c => String(c.__ID__) === String(camId)) || {};
+  const fila = Object.assign({}, data, { numero: cam.numero, patente: cam.patente, precio_litro: Math.round(total / litros * 100) / 100 });
+  if (combEditId) { const i = combData.findIndex(x => String(x.__ID__) === String(combEditId)); if (i > -1) combData[i] = Object.assign({}, combData[i], fila); }
+  else { fila.__ID__ = res.id; fila.hora = ''; fila.origen = 'Admin'; combData.push(fila); }
+  $a('combModal').classList.remove('open');
+  renderCombustible(); showToast('Carga guardada ✓', 'success');
+}
+async function combEliminar(id) {
+  if (!confirm('¿Eliminar esta carga de combustible?')) return;
+  const res = await apiCall('deleteCombustible', { id });
+  if (res && res.error) { showToast('Error: ' + res.error, 'error'); return; }
+  combData = combData.filter(x => String(x.__ID__) !== String(id));
+  renderCombustible(); showToast('Carga eliminada ✓', 'success');
+}
+
+// ── Flota y objetivos ──
+function renderCombFlota() {
+  const tb = $a('combFTbody'); if (!tb) return;
+  const an = combAnalisis();
+  const lista = combCamionesActivos();
+  if (!lista.length) { tb.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="icon">🚚</div><p>No hay camiones cargados</p></div></td></tr>'; return; }
+  const inp = 'style="width:100%;padding:6px 8px;border:1px solid var(--border-strong);border-radius:8px;font-family:inherit;font-size:13px;background:var(--surface);color:var(--text)"';
+  tb.innerHTML = lista.map(c => {
+    const id = String(c.__ID__), p = combPerfilDe(id), a = an[id];
+    const real = a && a.segs.length ? combSum(a.segs, s => s.km) / combSum(a.segs, s => s.litros) : null;
+    return '<tr data-id="' + licEsc(id) + '"><td><b>' + licEsc(camNom(c)) + '</b></td>' +
+      '<td><input type="text" class="cf-modelo" ' + inp + ' value="' + licEsc(p.modelo) + '" oninput="combFlotaRecalc(\'' + licEsc(id) + '\')"></td>' +
+      '<td><input type="number" class="cf-anio" ' + inp + ' style="max-width:90px" value="' + (p.anio || '') + '" oninput="combFlotaRecalc(\'' + licEsc(id) + '\')"></td>' +
+      '<td><input type="number" class="cf-tanque" ' + inp + ' style="max-width:90px" value="' + (p.tanque || '') + '"></td>' +
+      '<td><input type="number" step="0.1" class="cf-obj" ' + inp + ' style="max-width:100px" value="' + (p.obj || '') + '" data-manual="' + (p.origen === 'Guardado' ? '1' : '') + '" oninput="this.dataset.manual=\'1\';combFlotaRecalc(\'' + licEsc(id) + '\',true)"></td>' +
+      '<td class="cf-l100">' + (p.obj ? combFmtN(100 / p.obj, 1) : '—') + '</td>' +
+      '<td>' + (real ? combFmtN(real, 2) + ' km/l' : '<span style="color:var(--text3)">sin datos</span>') + '</td>' +
+      '<td>' + (p.guardado && p.origen === 'Guardado' ? combBadge('Guardado', 'badge-green') : combBadge('Sugerido (sin guardar)', 'badge-yellow')) + '</td></tr>';
+  }).join('');
+  $a('combFNota').innerHTML = '<b>Cómo se calculan los objetivos sugeridos</b> (reparto urbano con carga): ' +
+    Object.keys(COMB_FAM).map(k => COMB_FAM[k].nombre + ' ' + String(COMB_FAM[k].base).replace('.', ',') + ' km/l').join(' · ') +
+    '. A las unidades de 9 a 14 años se les descuenta 3% y a las de 15 años o más 6%. Son valores de referencia tomados de consumos reales reportados por usuarios y fichas de fabricantes; el año de cada camión se estimó por la letra de la patente, así que conviene confirmarlo.';
+}
+function combFlotaRecalc(id, manual) {
+  const tr = document.querySelector('#combFTbody tr[data-id="' + id + '"]'); if (!tr) return;
+  const objEl = tr.querySelector('.cf-obj');
+  if (!manual && objEl.dataset.manual !== '1') {
+    const fam = combFamDe(tr.querySelector('.cf-modelo').value), anio = combNum(tr.querySelector('.cf-anio').value);
+    const s = fam ? combObjSugerido(fam, anio) : null;
+    objEl.value = s || '';
+    const t = tr.querySelector('.cf-tanque'); if (!t.value && fam && COMB_FAM[fam].tanque) t.value = COMB_FAM[fam].tanque;
+  }
+  const o = combNum(objEl.value);
+  tr.querySelector('.cf-l100').textContent = o > 0 ? combFmtN(100 / o, 1) : '—';
+}
+async function combGuardarFlota() {
+  if (!API_URL) { showToast('Conectá el sistema con Google Sheets para guardar', 'error'); return; }
+  const items = [...document.querySelectorAll('#combFTbody tr[data-id]')].map(tr => ({
+    camion_id: tr.dataset.id, modelo: tr.querySelector('.cf-modelo').value.trim(), anio: tr.querySelector('.cf-anio').value,
+    tanque_l: tr.querySelector('.cf-tanque').value, objetivo_kml: tr.querySelector('.cf-obj').value
+  }));
+  showToast('Guardando…');
+  const res = await apiCall('saveCombustiblePerfil', { data: { items } });
+  if (!res || res.error || !res.success) { showToast('Error: ' + ((res && res.error) || 'sin conexión'), 'error'); return; }
+  (res.items || []).forEach(it => {
+    const i = combPerfilData.findIndex(p => String(p.camion_id) === String(it.camion_id));
+    if (i > -1) combPerfilData[i] = it; else combPerfilData.push(it);
+  });
+  renderCombFlota(); showToast('Objetivos guardados ✓', 'success');
+}
+
+// ── Exportar / imprimir ──
+function combExportAnalisisCSV() {
+  const mes = $a('combMes').value || licHoyISO().slice(0, 7);
+  const filas = combFilasAnalisis(combAnalisis(), mes).filter(f => f.res.cargas);
+  sgCSV('combustible_' + mes + '.csv', ['Camión', 'Modelo', 'Año', 'Cargas', 'Litros', 'Gasto', 'Km recorridos', 'Rend. km/l', 'Objetivo km/l', 'Vs objetivo %', 'Vs meses anteriores % (consumo por km)', 'Litros vs anteriores %', 'Estado'],
+    filas.map(f => [camNom(f.cam), f.perf.modelo, f.perf.anio || '', f.res.cargas, f.res.litros.toFixed(1), f.res.gasto.toFixed(2), Math.round(f.res.km), f.res.kml ? f.res.kml.toFixed(2) : '', f.perf.obj || '',
+      f.est.dObj === null ? '' : f.est.dObj.toFixed(1), f.est.dHist === null ? '' : f.est.dHist.toFixed(1), f.est.dLitros === null ? '' : f.est.dLitros.toFixed(1), ['Normal', 'Atención', 'Alerta'][f.est.nivel]]));
+}
+function combExportRegCSV() {
+  sgCSV('cargas_combustible.csv', ['Fecha', 'Hora', 'Camión', 'Cargó', 'Km tablero', 'Km desde la anterior', 'Litros', 'Importe', '$ por litro', 'Rend. del tramo km/l', 'Tanque lleno', 'Alertas'],
+    combRegFiltrados().map(r => [r.fecha, r.hora, combCamNom(r.camion_id), r.quien, r.km, r.dist || '', r.litros, r.total, r.ppl || '', r.seg ? r.seg.kml.toFixed(2) : '', r.lleno ? 'Sí' : 'Parcial', r.flags.map(x => x.t).join(' | ')]));
+}
+// Hoja con el QR de cada camión activo, lista para recortar y pegar cerca del tablero
+function combImprimirTodosQR() {
+  if (!API_URL) { showToast('Conectá el sistema con Google Sheets para generar los QR', 'error'); return; }
+  const lista = combCamionesActivos();
+  if (!lista.length) { showToast('No hay camiones activos para generar el QR', 'error'); return; }
+  const w = window.open('', '_blank');
+  if (!w) { showToast('El navegador bloqueó la ventana. Permití las ventanas emergentes e intentá de nuevo.', 'error'); return; }
+  const cards = lista.map(c => {
+    const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=500x500&margin=4&data=' + encodeURIComponent(combLink(c.__ID__));
+    return '<div class="card"><div class="num">CAMIÓN N° ' + licEsc(c.numero) + '</div><div class="pat">' + (licEsc(c.patente || '') || '&nbsp;') + '</div><img src="' + qr + '" alt="QR camión ' + licEsc(c.numero) + '"><div class="foot">⛽ Escaneá con la cámara del celular<br>Registrá cada carga de combustible</div></div>';
+  }).join('');
+  const css = '@page{size:A4;margin:8mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;margin:0;color:#111}' +
+    '.bar{position:sticky;top:0;background:#1f2937;color:#fff;padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px}' +
+    '.bar button{background:#2563eb;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-size:14px;cursor:pointer;font-weight:700}.bar select{padding:7px;border-radius:6px;font-size:14px}' +
+    '.grid{display:grid;width:194mm;margin:8px auto}' +
+    '.card{border:1px dashed #555;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;page-break-inside:avoid;break-inside:avoid;overflow:hidden;padding:2mm}' +
+    '.num{font-weight:800;line-height:1.1}.pat{color:#444;margin-bottom:1.5mm}.foot{color:#333;line-height:1.25;margin-top:1.5mm}' +
+    '.m12 .grid{grid-template-columns:repeat(3,1fr);grid-auto-rows:70mm}.m12 .num{font-size:15pt}.m12 .pat{font-size:10pt}.m12 img{width:43mm;height:43mm}.m12 .foot{font-size:7.5pt}' +
+    '.m6 .grid{grid-template-columns:repeat(2,1fr);grid-auto-rows:93mm}.m6 .num{font-size:20pt}.m6 .pat{font-size:12pt}.m6 img{width:62mm;height:62mm}.m6 .foot{font-size:9pt}' +
+    '.m2 .grid{grid-template-columns:1fr;grid-auto-rows:138mm}.m2 .num{font-size:30pt}.m2 .pat{font-size:16pt}.m2 img{width:100mm;height:100mm}.m2 .foot{font-size:12pt}' +
+    '@media print{.bar{display:none}.grid{margin:0 auto}}';
+  const js = 'var imgs=[].slice.call(document.images),n=0,st=document.getElementById("st");function ok(){n++;if(n>=imgs.length)st.textContent="✅ QR listos: ya podés imprimir o guardar como PDF"}' +
+    'imgs.forEach(function(i){if(i.complete)ok();else{i.onload=ok;i.onerror=ok}});function tam(v){document.body.className=v}';
+  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>QR combustible</title><style>' + css + '</style></head><body class="m12">' +
+    '<div class="bar"><button onclick="window.print()">🖨️ Imprimir / Guardar como PDF</button>' +
+    '<label>Tamaño: <select onchange="tam(this.value)"><option value="m12">Chico · 12 por hoja (entran todos)</option><option value="m6">Mediano · 6 por hoja</option><option value="m2">Grande · 2 por hoja</option></select></label>' +
+    '<span id="st">⏳ Cargando los QR…</span></div><div class="grid">' + cards + '</div><script>' + js + '<\/script></body></html>');
+  w.document.close();
+}
+
+// ═══════════════ ENLACE PÚBLICO (celular del chofer) ═══════════════
+const combPub = { emps: [], camiones: [], sel: null, busy: false, lista: [], fijo: false, lleno: true, pendiente: false };
+function combPubMsg(tipo, txt) {
+  const el = $a('combPubMsg');
+  if (!txt) { el.style.display = 'none'; return; }
+  el.className = 'kiosk-result ' + tipo; el.innerHTML = txt; el.style.display = 'block';
+}
+function combPubAviso(tipo, txt) {
+  const el = $a('combPubAviso');
+  if (!txt) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.className = 'kiosk-result ' + tipo; el.innerHTML = txt; el.style.display = 'block';
+}
+async function initCombPublic(apiUrl, camId) {
+  kioskApiUrl = apiUrl || '';
+  $a('combScreen').classList.add('active');
+  $a('combPubFecha').textContent = 'Fecha: ' + fmtDate(licHoyISO());
+  try { const n = localStorage.getItem('sg_nombre'); if (n) $a('combPubNombre').value = n; } catch (e) {}
+  $a('combPubCamion').innerHTML = '<option value="">Cargando camiones...</option>';
+  if (!kioskApiUrl) { $a('combPubCamion').innerHTML = ''; combPubAviso('error', 'Este enlace no es válido. Pedí uno nuevo al administrador.'); return; }
+  const res = await kioskApiCall('getCombustibleKiosk');
+  if (!res || res.error) { $a('combPubCamion').innerHTML = ''; combPubAviso('error', 'No se pudo conectar con el sistema. Revisá tu conexión y volvé a abrir el enlace.'); return; }
+  combPub.camiones = camOrden(res.camiones || []);
+  combPub.emps = (res.employees || []).map(e => ({ nombre: e.nombre, _n: kioskNormalizar(e.nombre) })).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  $a('combPubCamion').innerHTML = '<option value="">Elegí el camión...</option>' + combPub.camiones.map(c => '<option value="' + licEsc(c.id) + '">' + licEsc(camNom(c)) + '</option>').join('');
+  if (!combPub.camiones.length) combPubAviso('warn', 'Todavía no hay camiones cargados. Avisá al administrador.');
+  if (camId && combPub.camiones.some(c => String(c.id) === String(camId))) { combPub.fijo = true; $a('combPubCamion').value = camId; combPubElegirCamion(camId); }
+}
+function combPubNombreValido() {
+  const n = kioskNormalizar($a('combPubNombre').value);
+  return n ? combPub.emps.find(e => e._n === n) || null : null;
+}
+function combPubFiltrar(txt) {
+  const n = kioskNormalizar(txt);
+  combPub.lista = combPub.emps.filter(e => !n || e._n.includes(n)).slice(0, 40);
+  const dd = $a('combPubDrop');
+  dd.innerHTML = combPub.lista.length
+    ? combPub.lista.map((e, i) => '<div class="kiosk-combo-option" onmousedown="combPubElegirNombre(' + i + ')" ontouchstart="combPubElegirNombre(' + i + ')">' + licEsc(e.nombre) + '</div>').join('')
+    : '<div class="kiosk-combo-empty">No figura en la nómina. Revisá cómo escribiste tu nombre.</div>';
+  dd.classList.add('open');
+}
+function combPubElegirNombre(i) { const e = combPub.lista[i]; if (!e) return; $a('combPubNombre').value = e.nombre; combPubCerrar(); }
+function combPubCerrar() { $a('combPubDrop').classList.remove('open'); }
+function combPubElegirCamion(id) {
+  const c = combPub.camiones.find(x => String(x.id) === String(id));
+  combPubMsg('', '');
+  if (!c) { combPub.sel = null; $a('combPubDatos').style.display = 'none'; combPubAviso('', ''); return; }
+  combPub.sel = c; combPub.pendiente = false;
+  combPubAviso(c.ultimo_km !== '' ? 'ok' : '', c.ultimo_km !== '' ? '⛽ Última carga registrada: <b>' + combFmtN(Number(c.ultimo_km), 0) + ' km</b>' + (c.ultima_fecha ? ' (' + fmtDate(c.ultima_fecha) + ')' : '') : 'ℹ️ Es la primera carga que se registra de este camión.');
+  ['combPubKm', 'combPubLitros', 'combPubPrecio'].forEach(k => { $a(k).value = ''; });
+  $a('combPubPPL').textContent = ''; combPubLleno(true);
+  $a('combPubDatos').style.display = 'block';
+}
+function combPubKmInput(el) { el.value = el.value.replace(/[^0-9]/g, ''); combPub.pendiente = false; }
+function combPubLitrosInput(el) {
+  let v = el.value.replace(/[^0-9.,]/g, '').replace('.', ',');
+  const i = v.indexOf(','); if (i > -1) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/,/g, '').slice(0, 2);
+  el.value = v; combPub.pendiente = false; combPubCalc();
+}
+// Formato moneda argentina mientras se escribe: 1.234.567,89
+function combMoneyInput(el) {
+  let v = el.value.replace(/[^0-9,]/g, '');
+  const i = v.indexOf(',');
+  let ent = i > -1 ? v.slice(0, i) : v, dec = i > -1 ? v.slice(i + 1).replace(/,/g, '').slice(0, 2) : null;
+  ent = ent.replace(/^0+(?=[0-9])/, '').replace(/\B(?=([0-9]{3})+(?![0-9]))/g, '.');
+  el.value = (ent || (dec !== null ? '0' : '')) + (dec !== null ? ',' + dec : '');
+  combPub.pendiente = false;
+}
+function combParseMoney(s) { const n = parseFloat(String(s || '').replace(/\./g, '').replace(',', '.')); return isNaN(n) ? null : n; }
+function combPubCalc() {
+  const l = combNum($a('combPubLitros').value), p = combParseMoney($a('combPubPrecio').value);
+  $a('combPubPPL').innerHTML = l > 0 && p > 0 ? 'Precio por litro: <b>' + combFmtM(p / l) + '</b>' : '';
+}
+function combPubLleno(v) {
+  combPub.lleno = v;
+  $a('combPubLlenoSi').classList.toggle('on', v); $a('combPubLlenoNo').classList.toggle('on', !v);
+}
+async function combPubEnviar() {
+  if (combPub.busy || !combPub.sel) return;
+  const emp = combPubNombreValido();
+  if (!emp) { combPubMsg('error', 'Elegí tu nombre de la lista (escribí las primeras letras y tocá tu nombre).'); try { $a('combPubNombre').scrollIntoView({ block: 'center' }); $a('combPubNombre').focus(); } catch (e) {} return; }
+  const km = parseInt($a('combPubKm').value, 10), litros = combNum($a('combPubLitros').value), total = combParseMoney($a('combPubPrecio').value);
+  if (!(km > 0)) { combPubMsg('error', 'Escribí el km que marca el tablero.'); return; }
+  const ult = combPub.sel.ultimo_km !== '' ? Number(combPub.sel.ultimo_km) : null;
+  if (ult !== null && km <= ult) { combPubMsg('error', 'El km del tablero (' + combFmtN(km, 0) + ') tiene que ser mayor al de la última carga (' + combFmtN(ult, 0) + '). Revisalo.'); return; }
+  if (!(litros > 0)) { combPubMsg('error', 'Escribí los litros que cargaste.'); return; }
+  if (!(total > 0)) { combPubMsg('error', 'Escribí el importe total que pagaste.'); return; }
+  combPub.busy = true; $a('combPubBtn').disabled = true; $a('combPubBtn').textContent = 'Enviando...';
+  const res = await kioskApiCall('addCombustiblePublica', { data: { quien: emp.nombre, camion_id: combPub.sel.id, km, litros, precio_total: total, lleno: combPub.lleno, confirmado: combPub.pendiente } });
+  combPub.busy = false; $a('combPubBtn').disabled = false; $a('combPubBtn').textContent = combPub.pendiente ? '✅ SÍ, LOS DATOS SON CORRECTOS: REGISTRAR' : '✅ REGISTRAR CARGA';
+  if (res && res.needsConfirm) {
+    combPub.pendiente = true;
+    combPubMsg('warn', '⚠️ <b>Revisá estos datos antes de enviar:</b><br>• ' + (res.avisos || []).map(licEsc).join('<br>• ') + '<br><br>Si están bien, tocá de nuevo el botón para registrar igual. Si no, corregilos.');
+    $a('combPubBtn').textContent = '✅ SÍ, LOS DATOS SON CORRECTOS: REGISTRAR';
+    return;
+  }
+  if (!res || res.error || !res.success) { combPub.pendiente = false; combPubMsg('error', 'No se pudo guardar: ' + ((res && res.error) || 'sin conexión') + '. Probá de nuevo.'); return; }
+  try { localStorage.setItem('sg_nombre', emp.nombre); } catch (e) {}
+  $a('combPubForm').style.display = 'none';
+  const done = $a('combPubDone'); done.style.display = 'block';
+  done.innerHTML = '<div class="kiosk-result ok" style="font-size:15px;padding:18px">✅ <b>¡Carga registrada!</b><br>' + licEsc(camNom(combPub.sel)) + '<br>' + combFmtN(res.litros, 1) + ' litros · ' + combFmtM(total) + ' (' + combFmtM(res.precio_litro) + ' por litro)' +
+    (res.km_recorridos ? '<br>Hiciste ' + combFmtN(res.km_recorridos, 0) + ' km desde la carga anterior.' : '') + '</div>' +
+    '<button class="sg-big ghost" style="margin-top:14px" onclick="location.reload()">Registrar otra carga</button>';
+  try { window.scrollTo(0, 0); } catch (e) {}
 }
 </script>
 </body>
