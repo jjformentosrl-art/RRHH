@@ -865,6 +865,11 @@
   .limp-extra-btn { width: 100%; margin-top: 8px; padding: 14px; border: 2px dashed var(--accent); border-radius: 12px; background: transparent; color: var(--accent); font-weight: 700; font-size: 15px; }
   .limp-pbar { height: 8px; background: var(--surface2); border-radius: 5px; overflow: hidden; min-width: 80px; }
   .limp-pbar div { height: 100%; background: var(--success); }
+  .limp-cat { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin-top: 16px; }
+  .limp-qty { display: flex; align-items: center; gap: 6px; margin-left: 10px; flex-shrink: 0; }
+  .limp-qty button { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); font-size: 20px; font-weight: 700; color: var(--text); line-height: 1; }
+  .limp-sheet .limp-qty input { width: 56px; margin-top: 0; padding: 8px 4px; text-align: center; font-weight: 700; }
+  .limp-sheet-foot { position: sticky; bottom: -26px; background: var(--surface); padding: 10px 0 4px; margin-top: 10px; }
 
   /* ═══════════ TEMA PROFESIONAL (solo apariencia) ═══════════ */
   body { font-family: var(--font); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
@@ -2099,6 +2104,7 @@
         <button class="dtab active" onclick="showLimpTab('dia', this)">📅 Día</button>
         <button class="dtab" onclick="showLimpTab('semana', this)">🗓️ Semana</button>
         <button class="dtab" onclick="showLimpTab('resumen', this)">📈 Cumplimiento</button>
+        <button class="dtab" onclick="showLimpTab('compras', this)">🛒 Compras</button>
         <button class="dtab" onclick="showLimpTab('config', this)">🔗 Enlace y ajustes</button>
       </div>
 
@@ -2154,6 +2160,32 @@
           <table>
             <thead><tr><th>Fecha</th><th>Día</th><th style="text-align:center">Programadas</th><th style="text-align:center">Cumplidas</th><th>Cumplimiento</th><th>Primera – última tarea</th></tr></thead>
             <tbody id="limpResDias"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="dpanel" id="lpanel-compras" style="overflow-y:auto">
+        <div class="toolbar">
+          <label style="font-weight:600">Mes:</label>
+          <input type="month" class="filter-select" id="limpCompMes" onchange="renderLimpCompras()">
+          <button class="btn btn-secondary btn-sm" onclick="exportLimpComprasCSV()">⬇ CSV</button>
+          <button class="btn btn-primary btn-sm" onclick="limpAbrirCompraAdmin()">+ Registrar compra</button>
+          <span style="font-size:12px;color:var(--text3)">El empleado también las carga desde su enlace del Plan de Limpieza.</span>
+        </div>
+        <div class="stats" id="limpCompStats"></div>
+        <h3 style="font-size:15px;margin:4px 0 2px">⏱️ Cada cuánto se consume / se compra cada artículo</h3>
+        <p style="font-size:12px;color:var(--text3);margin:0 0 6px">El promedio real se calcula con el tiempo entre compras registradas (hace falta que haya al menos 2 compras de ese artículo). Mientras tanto se usa el estimado inicial para un depósito de alimentos con 1–2 personas de maestranza, y el estado (Al día / Comprar pronto / Reponer) se calcula con ese valor.</p>
+        <div class="table-wrap" style="flex:none;max-height:none">
+          <table>
+            <thead><tr><th>Artículo</th><th>Categoría</th><th style="text-align:center">Compras</th><th>Promedio real</th><th>Estimado inicial</th><th>Consumo / mes</th><th>Última compra</th><th>Próxima estimada</th><th>Estado</th></tr></thead>
+            <tbody id="limpCompFrecTbody"></tbody>
+          </table>
+        </div>
+        <h3 style="font-size:15px;margin:14px 0 6px">🧾 Compras registradas del mes</h3>
+        <div class="table-wrap" style="flex:none;max-height:none">
+          <table>
+            <thead><tr><th>Fecha</th><th>Artículo</th><th>Cantidad</th><th>Comprado por</th><th>Observación</th><th>Acciones</th></tr></thead>
+            <tbody id="limpCompRegTbody"></tbody>
           </table>
         </div>
       </div>
@@ -2940,6 +2972,12 @@
       <button class="limp-extra-btn" onclick="limpAbrirExtra()">➕ Agregar actividad extra</button>
       <div id="limpExtraLista"></div>
     </div>
+    <div id="limpCompraBox" style="margin-top:18px">
+      <div style="font-size:13px;font-weight:700">🛒 Compras de artículos de limpieza</div>
+      <p style="font-size:11px;color:var(--text3);margin-top:2px">Cuando compres artículos de limpieza, registralo acá para llevar el control de cada cuánto hay que reponer.</p>
+      <button class="limp-extra-btn" onclick="limpAbrirCompra()">🛒 Registrar compra</button>
+      <div id="limpCompraLista"></div>
+    </div>
     <div id="limpMsg"></div>
     <button class="kiosk-btn" style="background:var(--surface2);color:var(--text2)" onclick="limpRefrescar()">↻ Actualizar</button>
   </div>
@@ -3261,6 +3299,26 @@
   </div>
 </div>
 
+<div class="limp-overlay" id="limpCompraOv">
+  <div class="limp-sheet" style="max-height:92vh;overflow-y:auto">
+    <h3 style="font-size:17px">🛒 Registrar compra</h3>
+    <p style="font-size:12px;color:var(--text3);margin-top:4px">Poné la cantidad comprada de cada artículo. Lo que no compraste dejalo en 0.</p>
+    <label style="display:block;font-size:12px;font-weight:600;color:var(--text3);margin-top:10px">Fecha de la compra</label>
+    <input type="date" id="limpCompraFecha" style="margin-top:4px">
+    <div id="limpCompraItems"></div>
+    <div class="limp-cat">Otro artículo (no está en la lista)</div>
+    <input type="text" id="limpCompraOtro" maxlength="60" placeholder="Nombre del artículo">
+    <input type="number" id="limpCompraOtroCant" min="0" step="any" inputmode="decimal" placeholder="Cantidad">
+    <input type="text" id="limpCompraObs" maxlength="120" placeholder="Observación (opcional). Ej: comprado en el mayorista">
+    <input type="password" id="limpCompraPin" inputmode="numeric" maxlength="4" placeholder="PIN" style="display:none">
+    <div id="limpCompraErr"></div>
+    <div class="limp-sheet-foot">
+      <button class="kiosk-btn entrada" id="limpCompraBtn" style="width:100%" onclick="limpGuardarCompra()">✅ Guardar compra</button>
+      <button class="kiosk-btn" style="width:100%;margin-top:8px;background:var(--surface2);color:var(--text2)" onclick="limpCerrarCompra()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <!-- LIMPIEZA: MARCAR MANUAL (admin) -->
 <div class="modal-overlay" id="limpManualModal">
   <div class="modal" style="width:480px">
@@ -3280,6 +3338,30 @@
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="limpCerrarManual()">Cancelar</button>
       <button class="btn btn-primary" onclick="limpGuardarManual()">💾 Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- LIMPIEZA: REGISTRAR COMPRA (admin) -->
+<div class="modal-overlay" id="limpCompraModal">
+  <div class="modal" style="width:480px">
+    <div class="modal-header">
+      <span class="modal-title">🛒 Registrar compra</span>
+      <button class="modal-close" onclick="limpCerrarCompraAdmin()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group"><label>Fecha *</label><input type="date" id="lc_fecha"></div>
+        <div class="form-group"><label>Comprado por *</label><select id="lc_emp"></select></div>
+        <div class="form-group full"><label>Artículo *</label><select id="lc_art" onchange="limpCompraArtChange()"></select></div>
+        <div class="form-group full" id="lc_otro_wrap" style="display:none"><label>Nombre del artículo *</label><input type="text" id="lc_otro" maxlength="60"></div>
+        <div class="form-group"><label>Cantidad *</label><input type="number" id="lc_cant" min="0" step="any" inputmode="decimal"></div>
+        <div class="form-group"><label>Observación</label><input type="text" id="lc_obs" maxlength="120" placeholder="Opcional"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="limpCerrarCompraAdmin()">Cancelar</button>
+      <button class="btn btn-primary" onclick="limpGuardarCompraAdmin()">💾 Guardar</button>
     </div>
   </div>
 </div>
@@ -5034,7 +5116,7 @@ const WRITE_ACTIONS = [
   'addLicencia','deleteLicencia',
   'addRopaEntrega','updateRopaEntrega','deleteRopaEntrega',
   'addRopaIngreso','updateRopaIngreso','deleteRopaIngreso',
-  'addLimpiezaManual','deleteLimpieza',
+  'addLimpiezaManual','deleteLimpieza','addLimpiezaCompraManual','deleteLimpiezaCompra',
   'addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap',
   'addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan',
   'deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos',
@@ -5210,7 +5292,7 @@ function handleRequest(e) {
     if (e.parameter.data) { try { body.data = JSON.parse(e.parameter.data); } catch(err) {} }
     if (e.parameter.id) body.id = e.parameter.id;
   }
-  var AUTH_REQUIRED = ['setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento','addCombustibleManual','updateCombustible','deleteCombustible','saveCombustiblePerfil'];
+  var AUTH_REQUIRED = ['setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addLimpiezaCompraManual','deleteLimpiezaCompra','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento','addCombustibleManual','updateCombustible','deleteCombustible','saveCombustiblePerfil'];
   var result;
   try {
     if (AUTH_REQUIRED.indexOf(action) !== -1 && !validateToken(body.authToken, body.authUser)) {
@@ -5262,6 +5344,9 @@ function handleRequest(e) {
     else if (action === 'addLimpieza')         result = addLimpieza(body.data);
     else if (action === 'addLimpiezaManual')   result = guardarLimpieza(body.data, 'Manual');
     else if (action === 'deleteLimpieza')      result = deleteRow('LIMPIEZA', body.id);
+    else if (action === 'addLimpiezaCompra')   result = addLimpiezaCompra(body.data);
+    else if (action === 'addLimpiezaCompraManual') result = guardarLimpiezaCompras(body.data, 'Manual');
+    else if (action === 'deleteLimpiezaCompra') result = deleteRow('LIMPIEZA_COMPRAS', body.id);
     else if (action === 'addCapacitacion')     result = addCapacitacion(body.data);
     else if (action === 'updateCapacitacion')  result = updateCapacitacion(body.id, body.data);
     else if (action === 'generarEncuestaCap')  result = generarEncuestaCap(body.data);
@@ -5770,6 +5855,7 @@ function getAllData() {
   var reSheet = getOrCreateSheet('ROPA_ENTREGAS', ropaEntregasHeaders);
   var riSheet = getOrCreateSheet('ROPA_INGRESOS', ropaIngresosHeaders);
   var lmSheet = getOrCreateSheet('LIMPIEZA', LIMPIEZA_HEADERS);
+  var lcSheet = getOrCreateSheet('LIMPIEZA_COMPRAS', LIMPIEZA_COMPRAS_HEADERS);
   var capSheet = getOrCreateSheet('CAPACITACIONES', CAP_HEADERS);
   ensureColumns(capSheet, ['profesional']); // migración: agrega la columna a la hoja ya existente
   var capAsSheet = capAsisSheet();
@@ -5810,6 +5896,7 @@ function getAllData() {
     ropaEntregas: sheetToJson(reSheet),
     ropaIngresos: sheetToJson(riSheet),
     limpieza:     sheetToJson(lmSheet),
+    limpiezaCompras: sheetToJson(lcSheet),
     capacitaciones: sheetToJson(capSheet),
     capAsistencias: sheetToJson(capAsSheet),
     auditorias:   sheetToJson(audSheet),
@@ -6262,8 +6349,15 @@ function getLimpiezaKiosk(data) {
   var registros = sheetToJson(lSheet).filter(function(r){ return r.fecha === fecha; }).map(function(r) {
     return { tarea_id: r.tarea_id, hora: r.hora, empleado: r.empleado, tarea: r.tarea, sector: r.sector, observaciones: r.observaciones };
   });
+  var cpSheet = getOrCreateSheet('LIMPIEZA_COMPRAS', LIMPIEZA_COMPRAS_HEADERS);
+  var compras = sheetToJson(cpSheet).sort(function(a, b) { return String(b.fecha).localeCompare(String(a.fecha)); }).slice(0, 12).map(function(r) {
+    return { fecha: r.fecha, articulo: r.articulo, cantidad: r.cantidad, unidad: r.unidad, empleado: r.empleado };
+  });
+  var historial = sheetToJson(cpSheet).slice(-1500).map(function(r) {
+    return { fecha: r.fecha, articulo_id: r.articulo_id, articulo: r.articulo, cantidad: r.cantidad };
+  });
   var cfg = getConfig();
-  return { fecha: fecha, employees: employees, registros: registros,
+  return { fecha: fecha, employees: employees, registros: registros, compras: compras, historial: historial,
            config: { limpieza_inicio: cfg.limpieza_inicio || '', limpieza_feriados: cfg.limpieza_feriados || '' } };
 }
 
@@ -6290,6 +6384,44 @@ function guardarLimpieza(data, origen) {
     sheet.appendRow([id].concat(LIMPIEZA_HEADERS.map(function(h) { return rowData[h]; })));
     forceDateColumnsAsText(sheet, sheet.getLastRow(), LIMPIEZA_HEADERS, rowData);
     return { success: true, id: id, hora: data.hora };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ─── LIMPIEZA: COMPRAS DE ARTICULOS (se registran desde el celular del empleado) ───
+var LIMPIEZA_COMPRAS_HEADERS = ['fecha','articulo_id','articulo','categoria','cantidad','unidad','empleado','observaciones','origen'];
+
+// Registro desde el celular (sin sesion de admin): valida el PIN del empleado si tiene uno.
+function addLimpiezaCompra(data) {
+  if (!data || !data.empleado) return { error: 'Faltan datos' };
+  var pinSheet = getOrCreateSheet('PINES', ['empleado','pin']);
+  var pinRegistrado = sheetToJson(pinSheet).find(function(p) { return p.empleado === data.empleado; });
+  if (pinRegistrado && pinRegistrado.pin !== (data.pin || '').toString()) return { error: 'PIN incorrecto' };
+  return guardarLimpiezaCompras(data, 'Celular');
+}
+
+// data = { fecha, empleado, observaciones, items: [ { articulo_id, articulo, categoria, cantidad, unidad } ] }
+function guardarLimpiezaCompras(data, origen) {
+  if (!data || !data.empleado || !data.fecha || String(data.fecha).length !== 10 || !data.items || !data.items.length) return { error: 'Faltan datos' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sheet = getOrCreateSheet('LIMPIEZA_COMPRAS', LIMPIEZA_COMPRAS_HEADERS);
+    var ids = [];
+    data.items.slice(0, 60).forEach(function(it) {
+      var cant = parseFloat(it.cantidad);
+      if (!it || !it.articulo || !(cant > 0)) return;
+      var id = Date.now().toString() + (ids.length + 1) + Math.floor(Math.random() * 1000);
+      var rowData = { fecha: String(data.fecha), articulo_id: audTexto(it.articulo_id, 12), articulo: audTexto(it.articulo, 80),
+                      categoria: audTexto(it.categoria, 30), cantidad: cant, unidad: audTexto(it.unidad, 40),
+                      empleado: audTexto(data.empleado, 80), observaciones: audTexto(data.observaciones, 160), origen: origen };
+      sheet.appendRow([id].concat(LIMPIEZA_COMPRAS_HEADERS.map(function(h) { return rowData[h]; })));
+      forceDateColumnsAsText(sheet, sheet.getLastRow(), LIMPIEZA_COMPRAS_HEADERS, rowData);
+      ids.push(id);
+    });
+    if (!ids.length) return { error: 'No hay articulos con cantidad para registrar' };
+    return { success: true, ids: ids };
   } finally {
     lock.releaseLock();
   }
@@ -7587,6 +7719,7 @@ function loadLocalData() {
   velocidadData = JSON.parse(localStorage.getItem('rrhh_velocidad') || '[]');
   const storedLimp = localStorage.getItem('rrhh_limpieza');
   limpiezaData = storedLimp ? JSON.parse(storedLimp) : [];
+  try { limpComprasData = JSON.parse(localStorage.getItem('rrhh_limpieza_compras') || '[]'); } catch (e) { limpComprasData = []; }
   const storedCfg = localStorage.getItem('rrhh_config');
   if (storedCfg) configData = JSON.parse(storedCfg);
   renderAll();
@@ -7679,6 +7812,7 @@ async function loadAllData() {
   ropaEntregasData = data.ropaEntregas || [];
   ropaIngresosData = data.ropaIngresos || [];
   limpiezaData = data.limpieza || [];
+  limpComprasData = data.limpiezaCompras || [];
   capacitacionesData = data.capacitaciones || [];
   capAsistData = data.capAsistencias || [];
   auditoriasData = data.auditorias || [];
@@ -13373,6 +13507,7 @@ const LIMP_PLAN = [
 ];
 
 let limpiezaData = [];
+let limpComprasData = [];
 let limpIdx = {};
 let limpSemLunes = '';
 let limpManualCtx = null;
@@ -13473,6 +13608,7 @@ function renderLimpieza() {
   renderLimpDia();
   renderLimpSemana();
   renderLimpResumen();
+  renderLimpCompras();
   renderLimpConfig();
 }
 
@@ -13708,6 +13844,196 @@ async function limpEliminar(id, extra) {
   renderLimpieza();
 }
 
+// ═══════════════════════════════════════════════════
+// LIMPIEZA — CONTROL DE COMPRAS DE ARTÍCULOS
+// ═══════════════════════════════════════════════════
+// dias = cada cuántos días se repone normalmente (estimado inicial para un depósito de alimentos con 1–2 personas de maestranza).
+// Cuando hay 2 o más compras registradas de un artículo, se usa el promedio real.
+const LIMP_ARTICULOS = [
+  { id:'A01', nombre:'Detergente neutro', cat:'Químicos', pres:'bidón 5 L', dias:30, uso:'Pisos y superficies: galpón, playa de camiones, baños, cocina, oficinas' },
+  { id:'A02', nombre:'Lavandina (hipoclorito de sodio)', cat:'Químicos', pres:'bidón 5 L', dias:21, uso:'Baños, cocina, cestos de residuos' },
+  { id:'A03', nombre:'Desinfectante multiuso (apto industria alimenticia)', cat:'Químicos', pres:'bidón 5 L', dias:30, uso:'Cámaras de chocolates y helados, cocina, freezer y carameleras' },
+  { id:'A04', nombre:'Desengrasante industrial', cat:'Químicos', pres:'bidón 5 L', dias:45, uso:'Playa de camiones, sala de motores, taller' },
+  { id:'A05', nombre:'Limpiavidrios', cat:'Químicos', pres:'botella 1 L con gatillo', dias:30, uso:'Ventanales de oficina y de exterior' },
+  { id:'A06', nombre:'Limpiador de baños (sarro)', cat:'Químicos', pres:'botella 1 L', dias:30, uso:'Baños' },
+  { id:'A07', nombre:'Jabón líquido de manos', cat:'Químicos', pres:'bidón 5 L', dias:30, uso:'Baños y cocina' },
+  { id:'A08', nombre:'Alcohol al 70 %', cat:'Químicos', pres:'botella 1 L', dias:45, uso:'Freezer, salón de reuniones, merchandising' },
+  { id:'A09', nombre:'Bolsas de residuos 60×90', cat:'Descartables', pres:'paquete x10', dias:15, uso:'Cestos de baños, cocina, oficinas y depósito' },
+  { id:'A10', nombre:'Bolsas de residuos 90×120 (consorcio)', cat:'Descartables', pres:'paquete x10', dias:20, uso:'Cajas y contenedores de residuos del depósito' },
+  { id:'A11', nombre:'Papel higiénico', cat:'Descartables', pres:'bolsón', dias:30, uso:'Baños' },
+  { id:'A12', nombre:'Toallas de papel / rollo de cocina', cat:'Descartables', pres:'bolsón', dias:30, uso:'Baños, cocina, salón de reuniones' },
+  { id:'A13', nombre:'Guantes descartables (nitrilo)', cat:'Descartables', pres:'caja x100', dias:30, uso:'Cámaras, cocina, tareas de desinfección' },
+  { id:'A14', nombre:'Guantes de limpieza (goma)', cat:'Descartables', pres:'par', dias:60, uso:'Baños, playa de camiones, alcantarillas' },
+  { id:'A15', nombre:'Rejillas, esponjas y fibras', cat:'Descartables', pres:'pack', dias:15, uso:'Cocina, baños, superficies' },
+  { id:'A16', nombre:'Paños de microfibra', cat:'Descartables', pres:'pack', dias:60, uso:'Ventanales, mesas, freezer, merchandising' },
+  { id:'A17', nombre:'Trapos de piso', cat:'Utensilios', pres:'unidad', dias:30, uso:'Trapeo del galpón y playa de camiones' },
+  { id:'A18', nombre:'Mopa / repuesto de trapeador', cat:'Utensilios', pres:'unidad', dias:60, uso:'Trapeo del galpón y cámaras' },
+  { id:'A19', nombre:'Escobas y escobillones', cat:'Utensilios', pres:'unidad', dias:90, uso:'Playa de camiones, alcantarillas, barrido general' },
+  { id:'A20', nombre:'Secador de piso (o goma de repuesto)', cat:'Utensilios', pres:'unidad', dias:120, uso:'Cámaras, playa de camiones, galpón' },
+  { id:'A21', nombre:'Plumero / varilla telescópica (telas de araña)', cat:'Utensilios', pres:'unidad', dias:120, uso:'Telas de araña del depósito' },
+  { id:'A22', nombre:'Palas de residuos y cepillos de mano', cat:'Utensilios', pres:'unidad', dias:180, uso:'Residuos, alcantarillas' },
+  { id:'A23', nombre:'Baldes y palanganas', cat:'Utensilios', pres:'unidad', dias:180, uso:'Todas las tareas de limpieza' },
+  { id:'A24', nombre:'Delantal / botas de goma (EPP de limpieza)', cat:'Utensilios', pres:'unidad', dias:180, uso:'Playa de camiones, sala de motores, baños' }
+];
+const LIMP_CAT_ORDEN = ['Químicos', 'Descartables', 'Utensilios', 'Otros'];
+
+function limpArt(id) { return LIMP_ARTICULOS.find(a => a.id === id) || null; }
+function limpCompraKey(r) {
+  return (r.articulo_id && limpArt(r.articulo_id)) ? r.articulo_id : 'OTRO|' + String(r.articulo || '').trim().toLowerCase();
+}
+function limpDiasEntre(a, b) { return Math.round((limpParse(b) - limpParse(a)) / 86400000); }
+function limpNum(n) { return (Math.round(n * 10) / 10).toString().replace('.', ','); }
+function limpFmtDias(n) { return n + (n === 1 ? ' día' : ' días'); }
+function limpCant(v) { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; }
+
+// Por artículo: promedio real entre compras, consumo mensual, última compra, próxima estimada y estado
+function limpComprasStats() {
+  const hoy = limpHoy(), grupos = {};
+  limpComprasData.forEach(r => {
+    if (!r.fecha) return;
+    const k = limpCompraKey(r);
+    if (!grupos[k]) grupos[k] = { id: limpArt(k) ? k : 'OTRO', nombre: r.articulo, regs: [] };
+    grupos[k].regs.push(r);
+  });
+  LIMP_ARTICULOS.forEach(a => { if (!grupos[a.id]) grupos[a.id] = { id: a.id, nombre: a.nombre, regs: [] }; });
+  return Object.keys(grupos).map(k => {
+    const g = grupos[k], art = limpArt(g.id);
+    const porFecha = {};
+    g.regs.forEach(r => { porFecha[r.fecha] = (porFecha[r.fecha] || 0) + limpCant(r.cantidad); });
+    const fechas = Object.keys(porFecha).sort();
+    let prom = null, mes = null;
+    if (fechas.length >= 2) {
+      const span = limpDiasEntre(fechas[0], fechas[fechas.length - 1]);
+      prom = Math.max(1, Math.round(span / (fechas.length - 1)));
+      let consumido = 0;
+      fechas.slice(0, -1).forEach(f => { consumido += porFecha[f]; });
+      mes = consumido / span * 30;
+    }
+    const est = art ? art.dias : null, base = prom || est;
+    const ultima = fechas.length ? fechas[fechas.length - 1] : '';
+    const desde = ultima ? limpDiasEntre(ultima, hoy) : null;
+    let estado = 'sin';
+    if (ultima) {
+      if (!base) estado = 'dato';
+      else { const ratio = desde / base; estado = ratio >= 1 ? 'reponer' : ratio >= 0.8 ? 'pronto' : 'ok'; }
+    }
+    return { id: g.id, nombre: art ? art.nombre : g.nombre, art, pres: art ? art.pres : '', nCompras: fechas.length,
+             prom, est, mes, ultima, desde, proxima: (ultima && base) ? limpSumar(ultima, base) : '', estado };
+  });
+}
+
+function renderLimpCompras() {
+  const tb = document.getElementById('limpCompFrecTbody');
+  if (!tb) return;
+  const mesInp = document.getElementById('limpCompMes');
+  if (!mesInp.value) mesInp.value = limpHoy().slice(0, 7);
+  const ym = mesInp.value;
+  const st = limpComprasStats();
+  const delMes = limpComprasData.filter(r => String(r.fecha).slice(0, 7) === ym);
+  const repo = st.filter(x => x.estado === 'reponer' || x.estado === 'pronto').length;
+  document.getElementById('limpCompStats').innerHTML =
+    limpStatCard('🛒', new Set(delMes.map(r => r.fecha)).size, 'Días con compras (mes)') +
+    limpStatCard('📦', new Set(delMes.map(limpCompraKey)).size, 'Artículos comprados (mes)') +
+    limpStatCard('⚠️', repo, 'Para reponer / comprar pronto') +
+    limpStatCard('📊', st.filter(x => x.prom).length, 'Con promedio real');
+
+  const badge = {
+    reponer: '<span class="badge badge-red">🔴 Reponer</span>',
+    pronto: '<span class="badge badge-yellow">🟡 Comprar pronto</span>',
+    ok: '<span class="badge badge-green">🟢 Al día</span>',
+    dato: '<span class="badge badge-gray">Faltan datos</span>',
+    sin: '<span class="badge badge-gray">Sin compras</span>'
+  };
+  const orden = { reponer: 0, pronto: 1, ok: 2, dato: 3, sin: 4 };
+  const catIx = x => { const i = LIMP_CAT_ORDEN.indexOf(x.art ? x.art.cat : 'Otros'); return i < 0 ? 9 : i; };
+  st.sort((a, b) => (orden[a.estado] - orden[b.estado]) || (catIx(a) - catIx(b)) || a.nombre.localeCompare(b.nombre));
+  tb.innerHTML = st.map(x => {
+    const sub = x.art ? `${limpEsc(x.pres)} · ${limpEsc(x.art.uso)}` : 'Artículo fuera de la lista';
+    return `<tr><td><b>${limpEsc(x.nombre)}</b><div style="font-size:11px;color:var(--text3)">${sub}</div></td>` +
+      `<td>${limpEsc(x.art ? x.art.cat : 'Otros')}</td>` +
+      `<td style="text-align:center">${x.nCompras}</td>` +
+      `<td>${x.prom ? '<b>cada ' + limpFmtDias(x.prom) + '</b>' : '<span style="color:var(--text3)">Faltan compras</span>'}</td>` +
+      `<td>${x.est ? 'cada ' + limpFmtDias(x.est) : '—'}</td>` +
+      `<td>${x.mes != null ? limpNum(x.mes) + ' ' + limpEsc(x.pres) : '—'}</td>` +
+      `<td>${x.ultima ? limpFmtCorto(x.ultima) + ' <span style="font-size:11px;color:var(--text3)">(hace ' + x.desde + ' d)</span>' : '—'}</td>` +
+      `<td>${x.proxima ? limpFmtCorto(x.proxima) : '—'}</td><td>${badge[x.estado]}</td></tr>`;
+  }).join('');
+
+  const reg = delMes.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  document.getElementById('limpCompRegTbody').innerHTML = reg.map(r =>
+    `<tr><td>${limpFmtCorto(r.fecha)}</td><td><b>${limpEsc(r.articulo)}</b></td><td>${limpEsc(limpNum(limpCant(r.cantidad)))} ${limpEsc(r.unidad)}</td>` +
+    `<td>${limpEsc(r.empleado)}${r.origen === 'Manual' ? ' <span class="badge badge-gray">manual</span>' : ''}</td><td>${limpEsc(r.observaciones)}</td>` +
+    `<td><button class="btn btn-danger btn-sm" onclick="limpEliminarCompra('${limpEsc(r.__ID__)}')">🗑</button></td></tr>`
+  ).join('') || '<tr><td colspan="6"><div class="empty-state" style="padding:24px"><p>No hay compras registradas en este mes.</p></div></td></tr>';
+}
+
+function exportLimpComprasCSV() {
+  const ym = document.getElementById('limpCompMes').value || limpHoy().slice(0, 7);
+  const rows = [['Fecha','Artículo','Categoría','Cantidad','Presentación','Comprado por','Observación','Origen']];
+  limpComprasData.filter(r => String(r.fecha).slice(0, 7) === ym).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).forEach(r => {
+    rows.push([r.fecha, r.articulo, r.categoria, r.cantidad, r.unidad, r.empleado, r.observaciones, r.origen]);
+  });
+  const csv = rows.map(r => r.map(v => `"${(v == null ? '' : v).toString().replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,\uFEFF' + encodeURIComponent(csv);
+  a.download = 'compras_limpieza_' + ym + '.csv';
+  a.click();
+  showToast('CSV exportado ✓', 'success');
+}
+
+// ── Registrar / eliminar compra desde el panel (admin) ──
+function limpAbrirCompraAdmin() {
+  let html = '';
+  LIMP_CAT_ORDEN.forEach(c => {
+    const l = LIMP_ARTICULOS.filter(a => a.cat === c);
+    if (l.length) html += `<optgroup label="${c}">` + l.map(a => `<option value="${a.id}">${limpEsc(a.nombre)} (${limpEsc(a.pres)})</option>`).join('') + '</optgroup>';
+  });
+  document.getElementById('lc_art').innerHTML = html + '<option value="OTRO">Otro artículo…</option>';
+  document.getElementById('lc_emp').innerHTML = limpEmpleadosMaestranza().map(x => `<option value="${limpEsc(x)}">${limpEsc(x)}</option>`).join('');
+  document.getElementById('lc_fecha').value = limpHoy();
+  document.getElementById('lc_cant').value = '';
+  document.getElementById('lc_obs').value = '';
+  document.getElementById('lc_otro').value = '';
+  limpCompraArtChange();
+  document.getElementById('limpCompraModal').classList.add('open');
+}
+function limpCompraArtChange() {
+  document.getElementById('lc_otro_wrap').style.display = document.getElementById('lc_art').value === 'OTRO' ? '' : 'none';
+}
+function limpCerrarCompraAdmin() { document.getElementById('limpCompraModal').classList.remove('open'); }
+async function limpGuardarCompraAdmin() {
+  const fecha = document.getElementById('lc_fecha').value, empleado = document.getElementById('lc_emp').value;
+  const aid = document.getElementById('lc_art').value, cant = limpCant(document.getElementById('lc_cant').value);
+  const art = limpArt(aid);
+  const nombre = art ? art.nombre : document.getElementById('lc_otro').value.trim();
+  if (!fecha || !empleado || !nombre || !(cant > 0)) { showToast('Completá fecha, empleado, artículo y cantidad', 'error'); return; }
+  if (fecha > limpHoy()) { showToast('La fecha no puede ser futura', 'error'); return; }
+  const item = { articulo_id: art ? art.id : 'OTRO', articulo: nombre, categoria: art ? art.cat : 'Otros', cantidad: cant, unidad: art ? art.pres : '' };
+  const obs = document.getElementById('lc_obs').value.trim();
+  let id = 'local_' + Date.now();
+  if (API_URL) {
+    const res = await apiCall('addLimpiezaCompraManual', { data: { fecha, empleado, observaciones: obs, items: [item] } });
+    if (res?.error) { showToast('Error: ' + res.error, 'error'); return; }
+    id = (res.ids && res.ids[0]) || id;
+  }
+  limpComprasData.push({ __ID__: id, fecha, articulo_id: item.articulo_id, articulo: nombre, categoria: item.categoria, cantidad: String(cant), unidad: item.unidad, empleado, observaciones: obs, origen: 'Manual' });
+  if (!API_URL) localStorage.setItem('rrhh_limpieza_compras', JSON.stringify(limpComprasData));
+  limpCerrarCompraAdmin();
+  showToast('Compra registrada ✓', 'success');
+  renderLimpieza();
+}
+async function limpEliminarCompra(id) {
+  if (!confirm('¿Eliminar esta compra? Se vuelve a calcular el promedio de ese artículo.')) return;
+  if (API_URL) {
+    const res = await apiCall('deleteLimpiezaCompra', { id });
+    if (res?.error) { showToast('Error: ' + res.error, 'error'); return; }
+  }
+  limpComprasData = limpComprasData.filter(r => String(r.__ID__) !== String(id));
+  if (!API_URL) localStorage.setItem('rrhh_limpieza_compras', JSON.stringify(limpComprasData));
+  showToast('Compra eliminada', 'success');
+  renderLimpieza();
+}
+
 // ═══ ENLACE MÓVIL DEL EMPLEADO (?limpieza=1) ═══
 let limpApiUrl = '', limpEmpleados = [], limpConfig = {}, limpRegistros = [], limpFecha = '', limpPendienteId = null, limpEnviando = false;
 
@@ -13739,8 +14065,11 @@ async function limpRefrescar() {
     if (lista.length === 1) sel.value = lista[0].nombre;
     else if (guardado && lista.some(e => e.nombre === guardado)) sel.value = guardado;
   }
+  limpCompras = res.compras || [];
+  limpComprasData = res.historial || [];
   limpMsg('', '');
   limpRender();
+  limpRenderCompras();
 }
 function limpOnEmpleado() {
   try { localStorage.setItem('limp_emp', document.getElementById('limpEmpleado').value); } catch (e) {}
@@ -13863,6 +14192,99 @@ async function limpGuardarExtra() {
   limpCerrarExtra();
   limpRenderExtras();
   limpMsg('ok', `✅ Actividad extra registrada a las ${hora}.`);
+}
+
+// ── Compras de artículos de limpieza desde el celular ──
+let limpCompras = [], limpCompraEnviando = false;
+
+function limpRenderCompras() {
+  const el = document.getElementById('limpCompraLista');
+  if (!el) return;
+  const orden = { reponer: 0, pronto: 1, ok: 2, dato: 3 };
+  const ico = { reponer: '🔴 Reponer', pronto: '🟡 Comprar pronto', ok: '🟢 Al día', dato: '' };
+  const st = limpComprasStats().filter(x => x.nCompras > 0).sort((a, b) => (orden[a.estado] - orden[b.estado]) || a.nombre.localeCompare(b.nombre));
+  el.innerHTML = st.length
+    ? '<div style="font-size:11px;font-weight:700;color:var(--text3);margin-top:12px">Última compra y próxima estimada</div>' +
+      st.map(x =>
+        `<div class="limp-item extra"><div class="limp-txt"><b>${limpEsc(x.nombre)}</b><span>Última: ${limpFmtCorto(x.ultima)} (hace ${x.desde} d) · Próxima estimada: ${x.proxima ? limpFmtCorto(x.proxima) : '—'}</span></div><div class="limp-hora" style="font-size:12px">${ico[x.estado]}</div></div>`).join('')
+    : '';
+}
+function limpAbrirCompra() {
+  const emp = document.getElementById('limpEmpleado').value;
+  if (!emp) { limpMsg('error', 'Primero seleccioná tu nombre.'); window.scrollTo(0, 0); return; }
+  const e = limpEmpleados.find(x => x.nombre === emp);
+  let html = '';
+  LIMP_CAT_ORDEN.forEach(c => {
+    const l = LIMP_ARTICULOS.filter(a => a.cat === c);
+    if (!l.length) return;
+    html += `<div class="limp-cat">${c}</div>` + l.map(a =>
+      `<div class="limp-item"><div class="limp-txt"><b>${limpEsc(a.nombre)}</b><span>${limpEsc(a.pres)}</span></div>` +
+      `<div class="limp-qty"><button type="button" onclick="limpQty('${a.id}',-1)">−</button>` +
+      `<input type="number" id="limpQ_${a.id}" value="0" min="0" step="any" inputmode="decimal" oninput="limpQtyMark('${a.id}')">` +
+      `<button type="button" onclick="limpQty('${a.id}',1)">+</button></div></div>`).join('');
+  });
+  document.getElementById('limpCompraItems').innerHTML = html;
+  document.getElementById('limpCompraFecha').value = limpFechaStr(new Date());
+  document.getElementById('limpCompraFecha').max = limpFechaStr(new Date());
+  document.getElementById('limpCompraOtro').value = '';
+  document.getElementById('limpCompraOtroCant').value = '';
+  document.getElementById('limpCompraObs').value = '';
+  const pin = document.getElementById('limpCompraPin');
+  pin.value = ''; pin.style.display = (e && e.tienePin) ? 'block' : 'none';
+  document.getElementById('limpCompraErr').innerHTML = '';
+  document.getElementById('limpCompraOv').classList.add('open');
+}
+function limpQtyMark(id) {
+  const i = document.getElementById('limpQ_' + id), row = i.closest('.limp-item');
+  if (row) row.classList.toggle('done', limpCant(i.value) > 0);
+}
+function limpQty(id, d) {
+  const i = document.getElementById('limpQ_' + id);
+  i.value = Math.max(0, limpCant(i.value) + d);
+  limpQtyMark(id);
+}
+function limpCerrarCompra() {
+  document.getElementById('limpCompraOv').classList.remove('open');
+  limpCompraEnviando = false;
+  document.getElementById('limpCompraBtn').disabled = false;
+}
+function limpCompraErr(msg) { document.getElementById('limpCompraErr').innerHTML = `<div class="kiosk-result error" style="margin-top:10px">${msg}</div>`; }
+
+async function limpGuardarCompra() {
+  if (limpCompraEnviando) return;
+  const emp = document.getElementById('limpEmpleado').value;
+  const e = limpEmpleados.find(x => x.nombre === emp);
+  const fecha = document.getElementById('limpCompraFecha').value;
+  const pin = document.getElementById('limpCompraPin').value;
+  if (!fecha) { limpCompraErr('Indicá la fecha de la compra.'); return; }
+  if (fecha > limpFechaStr(new Date())) { limpCompraErr('La fecha no puede ser futura.'); return; }
+  const items = [];
+  LIMP_ARTICULOS.forEach(a => {
+    const q = limpCant(document.getElementById('limpQ_' + a.id).value);
+    if (q > 0) items.push({ articulo_id: a.id, articulo: a.nombre, categoria: a.cat, cantidad: q, unidad: a.pres });
+  });
+  const otro = document.getElementById('limpCompraOtro').value.trim(), otroQ = limpCant(document.getElementById('limpCompraOtroCant').value);
+  if (otro || otroQ > 0) {
+    if (!otro || !(otroQ > 0)) { limpCompraErr('En "Otro artículo" completá el nombre y la cantidad.'); return; }
+    items.push({ articulo_id: 'OTRO', articulo: otro, categoria: 'Otros', cantidad: otroQ, unidad: '' });
+  }
+  if (!items.length) { limpCompraErr('Indicá la cantidad de al menos un artículo.'); return; }
+  if (e && e.tienePin && !/^\d{4}$/.test(pin)) { limpCompraErr('Ingresá tu PIN de 4 dígitos.'); return; }
+  limpCompraEnviando = true;
+  document.getElementById('limpCompraBtn').disabled = true;
+  const res = await kioskApiCall('addLimpiezaCompra', { data: {
+    empleado: emp, fecha, items, pin: pin || '', observaciones: document.getElementById('limpCompraObs').value.trim()
+  } });
+  if (!res || res.error) {
+    limpCompraEnviando = false; document.getElementById('limpCompraBtn').disabled = false;
+    limpCompraErr('Error: ' + ((res && res.error) || 'no se pudo registrar. Reintentá.'));
+    return;
+  }
+  limpCompras = items.map(it => ({ fecha, articulo: it.articulo, cantidad: it.cantidad, unidad: it.unidad, empleado: emp })).concat(limpCompras);
+  items.forEach(it => limpComprasData.push({ fecha, articulo_id: it.articulo_id, articulo: it.articulo, cantidad: String(it.cantidad) }));
+  limpCerrarCompra();
+  limpRenderCompras();
+  limpMsg('ok', `✅ Compra registrada (${items.length} ${items.length === 1 ? 'artículo' : 'artículos'}).`);
 }
 
 // ─── VACACIONES: VISTA PÚBLICA DE SOLO CONSULTA (link para celular) — GANTT ───
