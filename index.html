@@ -2693,6 +2693,7 @@
         <button class="dtab active" onclick="combTab('analisis',this)">📊 Análisis del mes</button>
         <button class="dtab" onclick="combTab('reg',this)">⛽ Registro de cargas</button>
         <button class="dtab" onclick="combTab('flota',this)">🚚 Flota y objetivos</button>
+        <button class="dtab" onclick="combTab('grupo',this)">⚡ Grupo electrógeno</button>
       </div>
       <div class="dpanel comb-p active" id="combp-analisis">
         <div class="aud-scroll">
@@ -2717,6 +2718,35 @@
           </table></div>
           <div class="link-box" style="font-family:inherit;margin-top:16px">📈 Rendimiento mensual de cada camión (km por litro, últimos 6 meses)</div>
           <div class="table-wrap"><table id="combHistTable"></table></div>
+        </div>
+      </div>
+      <div class="dpanel comb-p" id="combp-grupo">
+        <div class="aud-scroll">
+          <div id="grupoLinkBox" style="flex-shrink:0"></div>
+          <div class="toolbar" style="padding-left:0">
+            <label style="font-size:13px;color:var(--text2);font-weight:600">🗓️ Mes:</label>
+            <input type="month" class="filter-select" id="grupoMes" onchange="renderGrupo()" style="max-width:170px">
+          </div>
+          <div class="stats" id="grupoStats"></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Fecha</th><th>Cargó</th><th>Litros</th><th>Horómetro</th><th>Horas trabajadas</th><th>L/h</th><th>Tanque</th><th>Costo</th><th></th></tr></thead>
+            <tbody id="grupoTbody"></tbody>
+          </table></div>
+          <div class="link-box" style="font-family:inherit;margin-top:16px">📈 Resumen mensual</div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Mes</th><th>Litros</th><th>Horas</th><th>Promedio L/h</th><th>Costo cargado</th></tr></thead>
+            <tbody id="grupoHist"></tbody>
+          </table></div>
+          <div class="link-box" style="font-family:inherit;margin-top:16px">✏️ Carga manual (la fecha vacía toma la de hoy)</div>
+          <div class="toolbar" style="padding-left:0;flex-wrap:wrap">
+            <input type="date" class="filter-select" id="grupo_fecha">
+            <input type="text" class="filter-select" id="grupo_quien" list="grupo_quien_list" placeholder="Quién cargó"><datalist id="grupo_quien_list"></datalist>
+            <input type="number" class="filter-select" id="grupo_litros" placeholder="Litros" min="0" step="0.01">
+            <input type="number" class="filter-select" id="grupo_horas" placeholder="Horómetro (hs)" min="0" step="0.1">
+            <input type="number" class="filter-select" id="grupo_costo" placeholder="Costo $ (opcional)" min="0" step="0.01">
+            <select class="filter-select" id="grupo_lleno"><option value="No">Carga parcial</option><option value="Sí">Tanque lleno</option></select>
+            <button class="btn btn-primary" onclick="grupoGuardar()">💾 Guardar</button>
+          </div>
         </div>
       </div>
       <div class="dpanel comb-p" id="combp-reg">
@@ -3170,6 +3200,22 @@
         <div id="combPubMsg" class="kiosk-result" style="display:none;margin-top:14px"></div>
         <button class="sg-big ok" id="combPubBtn" onclick="combPubEnviar()" style="margin-top:16px">✅ REGISTRAR CARGA</button>
       </div>
+    </div>
+    <div id="grupoPubDatos" style="display:none">
+      <div id="grupoPubUlt" style="font-size:13px;color:var(--text2);margin-top:12px"></div>
+      <label class="sg-lbl">Litros cargados</label>
+      <input type="text" id="grupoPubLitros" class="comb-in" inputmode="decimal" placeholder="Ej: 20" oninput="combPubLitrosInput(this)">
+      <label class="sg-lbl">Horas del grupo (lo que marca el horómetro)</label>
+      <input type="text" id="grupoPubHoras" class="comb-in" inputmode="decimal" placeholder="Ej: 1250,5" oninput="combPubLitrosInput(this)">
+      <label class="sg-lbl">Costo (opcional)</label>
+      <div class="comb-money"><span>$</span><input type="text" id="grupoPubCosto" class="comb-in" inputmode="decimal" placeholder="Vacío si es bidón en stock" oninput="combMoneyInput(this)"></div>
+      <label class="sg-lbl">¿Llenaste el tanque?</label>
+      <div class="comb-tog">
+        <button type="button" id="grupoPubSi" onclick="grupoPubLleno('Sí')">✅ Sí, lo llené</button>
+        <button type="button" id="grupoPubNo" onclick="grupoPubLleno('No')">Carga parcial</button>
+      </div>
+      <div id="grupoPubMsg" class="kiosk-result" style="display:none;margin-top:14px"></div>
+      <button class="sg-big ok" id="grupoPubBtn" onclick="grupoPubEnviar()" style="margin-top:16px">✅ REGISTRAR CARGA</button>
     </div>
     <div id="combPubDone" style="display:none"></div>
   </div>
@@ -5123,6 +5169,7 @@ const WRITE_ACTIONS = [
   'addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos',
   'addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones',
   'addCombustibleManual','updateCombustible','deleteCombustible','saveCombustiblePerfil',
+  'addGrupoManual','deleteGrupo',
   'addVelocidad','deleteVelocidad',
   'saveVehiculoDocs','getVehiculoDocFoto',
   'addMantenimiento','updateMantenimiento','deleteMantenimiento',
@@ -5292,7 +5339,7 @@ function handleRequest(e) {
     if (e.parameter.data) { try { body.data = JSON.parse(e.parameter.data); } catch(err) {} }
     if (e.parameter.id) body.id = e.parameter.id;
   }
-  var AUTH_REQUIRED = ['setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addLimpiezaCompraManual','deleteLimpiezaCompra','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento','addCombustibleManual','updateCombustible','deleteCombustible','saveCombustiblePerfil'];
+  var AUTH_REQUIRED = ['addGrupoManual','deleteGrupo','setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addLimpiezaCompraManual','deleteLimpiezaCompra','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento','addCombustibleManual','updateCombustible','deleteCombustible','saveCombustiblePerfil'];
   var result;
   try {
     if (AUTH_REQUIRED.indexOf(action) !== -1 && !validateToken(body.authToken, body.authUser)) {
@@ -5392,6 +5439,9 @@ function handleRequest(e) {
     else if (action === 'setCamionAsignaciones') result = setCamionAsignaciones(body.data);
     else if (action === 'getCombustibleKiosk')  result = getCombustibleKiosk();
     else if (action === 'addCombustiblePublica') result = addCombustibleCarga(body.data);
+    else if (action === 'addGrupoPublica')     result = addGrupoCarga(body.data, false);
+    else if (action === 'addGrupoManual')      result = addGrupoCarga(body.data, true);
+    else if (action === 'deleteGrupo')         result = deleteRow('GRUPO_ELECTROGENO', body.id);
     else if (action === 'addCombustibleManual') result = addCombustibleManual(body.data);
     else if (action === 'updateCombustible')    result = updateCombustible(body.id, body.data);
     else if (action === 'deleteCombustible')    result = deleteRow('COMBUSTIBLE', body.id);
@@ -5915,6 +5965,7 @@ function getAllData() {
     mantenimiento: sheetToJson(mantSheet),
     combustible: sheetToJson(combSheet),
     combustiblePerfil: sheetToJson(combPerfSheet),
+    grupo: sheetToJson(sgSheet('GRUPO_ELECTROGENO', GRUPO_HEADERS)),
     config:       getConfig()
   };
 }
@@ -7119,6 +7170,41 @@ function combMediana(arr) {
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 }
 
+// Quiénes pueden registrar cargas: la nómina más los dueños
+var COMB_DUENOS = ['FORMENTO ESTEBAN','FORMENTO ADRIANA','FORMENTO ANA'];
+var GRUPO_HEADERS = ['fecha','hora','quien','litros','costo','horas','observaciones','origen','lleno'];
+function combPersonas() {
+  var lista = sgNomina(), ya = {};
+  lista.forEach(function(e) { ya[combNorm(e.nombre)] = true; });
+  COMB_DUENOS.forEach(function(n) { if (!ya[combNorm(n)]) lista.push({ nombre: n, sector: 'Dueños' }); });
+  return lista;
+}
+function addGrupoCarga(data, admin) {
+  if (!data) return { error: 'Sin datos' };
+  var quien = audTexto(data.quien, 80);
+  if (!quien) return { error: 'Falta el nombre' };
+  var ok = false;
+  combPersonas().forEach(function(e) { if (combNorm(e.nombre) === combNorm(quien)) { ok = true; quien = String(e.nombre); } });
+  if (!ok && !admin) return { error: 'Elegí tu nombre de la lista.' };
+  var litros = combNum(data.litros), horas = combNum(data.horas), costo = combNum(data.costo);
+  if (litros === '' || litros <= 0 || litros > 1000) return { error: 'Los litros no son válidos' };
+  if (horas === '' || horas < 0) return { error: 'Las horas del grupo no son válidas' };
+  if (costo !== '' && costo < 0) return { error: 'El costo no es válido' };
+  var sheet = sgSheet('GRUPO_ELECTROGENO', GRUPO_HEADERS);
+  // Si la hoja ya existía sin la columna del tanque, se agrega al final
+  if (sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].indexOf('lleno') === -1) sheet.getRange(1, sheet.getLastColumn() + 1).setValue('lleno');
+  if (!admin) {
+    var ult = 0;
+    sheetToJson(sheet).forEach(function(c) { if (Number(c.horas) > ult) ult = Number(c.horas); });
+    if (horas < ult) return { error: 'Las horas (' + horas + ') no pueden ser menores a las últimas registradas (' + ult + ').' };
+  }
+  var fecha = admin && data.fecha ? String(data.fecha).substring(0, 10) : sgHoy();
+  return addRow('GRUPO_ELECTROGENO', {
+    fecha: fecha, hora: sgAhora(), quien: quien, litros: litros, costo: costo, horas: horas,
+    observaciones: audTexto(data.observaciones, 300), origen: admin ? 'Admin' : 'Enlace', lleno: data.lleno === 'Sí' ? 'Sí' : 'No'
+  });
+}
+
 // Datos para el enlace público: nómina (para elegir el nombre) y camiones con su último km
 function getCombustibleKiosk() {
   var cargas = sheetToJson(sgSheet('COMBUSTIBLE', COMB_HEADERS));
@@ -7135,7 +7221,11 @@ function getCombustibleKiosk() {
     var id = String(c.__ID__);
     return { id: id, numero: c.numero, patente: c.patente, ultimo_km: ult[id] ? ult[id].km : '', ultima_fecha: ult[id] ? ult[id].fecha : '' };
   });
-  return { employees: sgNomina(), camiones: camiones };
+  var gr = null;
+  sheetToJson(sgSheet('GRUPO_ELECTROGENO', GRUPO_HEADERS)).forEach(function(c) {
+    if (!gr || Number(c.horas) > Number(gr.horas)) gr = c;
+  });
+  return { employees: combPersonas(), camiones: camiones, grupo: { ultimas_horas: gr ? gr.horas : '', ultima_fecha: gr ? gr.fecha : '' } };
 }
 
 // Guarda una carga enviada desde el enlace público. Valida todo en el servidor.
@@ -7144,7 +7234,7 @@ function addCombustibleCarga(data) {
   var quien = audTexto(data.quien, 80);
   if (!quien) return { error: 'Falta tu nombre' };
   var qn = combNorm(quien), enNomina = false;
-  sgNomina().forEach(function(e) { if (combNorm(e.nombre) === qn) { enNomina = true; quien = String(e.nombre); } });
+  combPersonas().forEach(function(e) { if (combNorm(e.nombre) === qn) { enNomina = true; quien = String(e.nombre); } });
   if (!enNomina) return { error: 'Tu nombre no figura en la nómina. Elegilo de la lista.' };
   var cam = null;
   sheetToJson(sgSheet('CAMIONES_LISTA', CAM_LISTA_HEADERS)).forEach(function(c) {
@@ -7832,6 +7922,7 @@ async function loadAllData() {
   velocidadData = data.velocidad || [];
   combData = data.combustible || [];
   combPerfilData = data.combustiblePerfil || [];
+  grupoData = data.grupo || [];
   if (data.config && Object.keys(data.config).length) configData = { ...configData, ...data.config };
   orgData = null;
   setSyncStatus('ok', 'Conectado a Google Sheets');
@@ -20317,6 +20408,7 @@ function renderCombustible() {
   const id = act ? act.id : 'combp-analisis';
   if (id === 'combp-analisis') renderCombAnalisis();
   else if (id === 'combp-reg') renderCombReg();
+  else if (id === 'combp-grupo') renderGrupo();
   else renderCombFlota();
 }
 function combBadge(txt, cls) { return '<span class="badge ' + cls + '">' + licEsc(txt) + '</span>'; }
@@ -20416,6 +20508,80 @@ function combLinkBoxRender() {
     'Registrá la carga de combustible:', 'Carga de combustible');
 }
 
+// ── Grupo electrógeno ──
+const COMB_DUENOS_WEB = ['FORMENTO ESTEBAN', 'FORMENTO ADRIANA', 'FORMENTO ANA'];
+var grupoData = grupoData || [];
+function combNombres() { return [...new Set([...(employees || []).map(e => e.nombre), ...COMB_DUENOS_WEB])]; }
+// Agrupa las cargas con la misma lectura de horómetro (varios bidones) y divide los litros por las horas desde la lectura anterior
+function grupoAnalisis() {
+  const regs = grupoData.map(r => ({ id: r.__ID__, fecha: licDia(r.fecha), quien: r.quien || '', litros: combNum(r.litros) || 0, costo: combNum(r.costo), horas: combNum(r.horas), lleno: r.lleno === 'Sí' }))
+    .filter(r => r.fecha && r.horas !== null).sort((a, b) => a.horas - b.horas || a.fecha.localeCompare(b.fecha));
+  const eventos = [];
+  regs.forEach(r => {
+    let ev = eventos[eventos.length - 1];
+    if (!ev || ev.horas !== r.horas) { ev = { horas: r.horas, litros: 0, dh: ev ? r.horas - ev.horas : null, ultimo: r, mes: r.fecha.slice(0, 7) }; eventos.push(ev); }
+    ev.litros += r.litros; ev.ultimo = r; ev.lleno = ev.lleno || r.lleno;
+  });
+  // Consumo real: de tanque lleno a tanque lleno, sumando las cargas parciales del medio
+  let base = null, acc = 0;
+  eventos.forEach(ev => {
+    ev.ultimo.dh = ev.dh;
+    if (base !== null) acc += ev.litros;
+    if (!ev.lleno) return;
+    if (base !== null && ev.horas > base) {
+      ev.tramo = { litros: acc, horas: ev.horas - base };
+      ev.ultimo.lh = acc / ev.tramo.horas;
+    }
+    base = ev.horas; acc = 0;
+  });
+  return { regs, eventos };
+}
+function grupoResumen(an, mes) {
+  const regs = an.regs.filter(r => r.fecha.slice(0, 7) === mes), evs = an.eventos.filter(e => e.mes === mes && e.dh);
+  const horas = combSum(evs, e => e.dh);
+  const tr = an.eventos.filter(e => e.mes === mes && e.tramo), hTr = combSum(tr, e => e.tramo.horas);
+  // Sin dos llenados no hay dato real: se muestra un promedio estimado
+  const estimado = !hTr;
+  return { regs, litros: combSum(regs, r => r.litros), horas, estimado,
+    lh: hTr ? combSum(tr, e => e.tramo.litros) / hTr : horas ? combSum(evs, e => e.litros) / horas : null, costo: combSum(regs, r => r.costo) };
+}
+function renderGrupo() {
+  if (!$a('grupoMes').value) $a('grupoMes').value = licHoyISO().slice(0, 7);
+  sgLinkBox('grupoLinkBox', 'Enlace y QR del grupo electrógeno', sgBase() + '?combustible=1&grupo=1&api=' + encodeURIComponent(API_URL),
+    'Imprimí este QR y pegalo en el grupo electrógeno.', 'Cargas del grupo electrógeno', 'Carga grupo electrógeno');
+  $a('grupo_quien_list').innerHTML = combNombres().map(n => '<option value="' + licEsc(n) + '">').join('');
+  const mes = $a('grupoMes').value, an = grupoAnalisis(), m = grupoResumen(an, mes);
+  $a('grupoStats').innerHTML =
+    sgCard('⛽', combFmtN(m.litros, 1) + ' L', 'Litros cargados en ' + combMesNombre(mes)) +
+    sgCard('⏱️', combFmtN(m.horas, 1) + ' hs', 'Horas trabajadas') +
+    sgCard('📊', m.lh ? combFmtN(m.lh, 2) + ' L/h' : '—', m.lh && m.estimado ? 'Promedio estimado (faltan dos llenados)' : 'Consumo real promedio') +
+    sgCard('💲', combFmtM(m.costo), 'Costo cargado');
+  $a('grupoTbody').innerHTML = m.regs.length ? m.regs.slice().reverse().map(r =>
+    '<tr><td>' + fmtDate(r.fecha) + '</td><td>' + licEsc(r.quien) + '</td><td>' + combFmtN(r.litros, 1) + ' L</td><td>' + combFmtN(r.horas, 1) + '</td><td>' + (r.dh ? combFmtN(r.dh, 1) + ' hs' : '—') + '</td><td>' + (r.lh ? combFmtN(r.lh, 2) : '—') + '</td><td>' + (r.lleno ? 'Lleno' : 'Parcial') + '</td><td>' + (r.costo === null ? '—' : combFmtM(r.costo)) + '</td>' +
+    '<td><button class="btn btn-danger btn-sm" onclick="grupoEliminar(\'' + licEsc(r.id) + '\')">🗑</button></td></tr>').join('')
+    : '<tr><td colspan="9">Sin cargas este mes</td></tr>';
+  const meses = [...new Set(an.regs.map(r => r.fecha.slice(0, 7)))].sort().reverse().slice(0, 12);
+  $a('grupoHist').innerHTML = meses.map(x => { const h = grupoResumen(an, x); return '<tr><td><b>' + combMesNombre(x) + '</b></td><td>' + combFmtN(h.litros, 1) + ' L</td><td>' + combFmtN(h.horas, 1) + ' hs</td><td>' + (h.lh ? combFmtN(h.lh, 2) + ' L/h' + (h.estimado ? ' (estimado)' : '') : '—') + '</td><td>' + combFmtM(h.costo) + '</td></tr>'; }).join('') || '<tr><td colspan="5">Sin datos</td></tr>';
+}
+async function grupoGuardar() {
+  if (!API_URL) { showToast('Conectá el sistema con Google Sheets', 'error'); return; }
+  const v = k => $a('grupo_' + k).value.trim();
+  const data = { fecha: v('fecha') || licHoyISO(), quien: v('quien'), litros: v('litros'), horas: v('horas'), costo: v('costo'), lleno: v('lleno') };
+  if (!data.quien || !(data.litros > 0) || data.horas === '') { showToast('Completá quién cargó, litros y horas', 'error'); return; }
+  const res = await apiCall('addGrupoManual', { data });
+  if (!res || !res.success) { showToast('Error: ' + ((res && res.error) || 'revisá que el Apps Script esté actualizado'), 'error'); return; }
+  grupoData.push(Object.assign({ __ID__: res.id }, data));
+  ['litros', 'horas', 'costo'].forEach(k => { $a('grupo_' + k).value = ''; });
+  renderGrupo(); showToast('Carga guardada ✓', 'success');
+}
+async function grupoEliminar(id) {
+  if (!confirm('¿Eliminar esta carga del grupo electrógeno?')) return;
+  const res = await apiCall('deleteGrupo', { id });
+  if (!res || res.error) { showToast('Error al eliminar', 'error'); return; }
+  grupoData = grupoData.filter(x => String(x.__ID__) !== String(id));
+  renderGrupo(); showToast('Carga eliminada ✓', 'success');
+}
+
 // ── Registro de cargas ──
 function combRegFiltrados() {
   const an = combAnalisis(), cam = $a('combRFCamion').value, q = kioskNormalizar($a('combRFQuien').value || ''), d1 = $a('combRFDesde').value, d2 = $a('combRFHasta').value;
@@ -20446,7 +20612,7 @@ function combOpenModal(id) {
   const r = id ? combData.find(x => String(x.__ID__) === String(id)) : null;
   $a('combModalTitle').textContent = r ? '✏️ Editar carga de combustible' : '⛽ Registrar carga de combustible';
   $a('comb_camion').innerHTML = '<option value="">Elegí el camión...</option>' + combCamionesActivos().map(c => '<option value="' + licEsc(c.__ID__) + '">' + licEsc(camNom(c)) + '</option>').join('');
-  $a('comb_quien_list').innerHTML = (employees || []).map(e => '<option value="' + licEsc(e.nombre) + '">').join('');
+  $a('comb_quien_list').innerHTML = combNombres().map(n => '<option value="' + licEsc(n) + '">').join('');
   $a('comb_fecha').value = r ? licDia(r.fecha) : licHoyISO();
   $a('comb_camion').value = r ? String(r.camion_id) : '';
   $a('comb_camion').disabled = !!r;
@@ -20592,11 +20758,42 @@ async function initCombPublic(apiUrl, camId) {
   if (!kioskApiUrl) { $a('combPubCamion').innerHTML = ''; combPubAviso('error', 'Este enlace no es válido. Pedí uno nuevo al administrador.'); return; }
   const res = await kioskApiCall('getCombustibleKiosk');
   if (!res || res.error) { $a('combPubCamion').innerHTML = ''; combPubAviso('error', 'No se pudo conectar con el sistema. Revisá tu conexión y volvé a abrir el enlace.'); return; }
+  if (new URLSearchParams(location.search).get('grupo') === '1') { grupoPubIniciar(res); return; }
   combPub.camiones = camOrden(res.camiones || []);
   combPub.emps = (res.employees || []).map(e => ({ nombre: e.nombre, _n: kioskNormalizar(e.nombre) })).sort((a, b) => a.nombre.localeCompare(b.nombre));
   $a('combPubCamion').innerHTML = '<option value="">Elegí el camión...</option>' + combPub.camiones.map(c => '<option value="' + licEsc(c.id) + '">' + licEsc(camNom(c)) + '</option>').join('');
   if (!combPub.camiones.length) combPubAviso('warn', 'Todavía no hay camiones cargados. Avisá al administrador.');
   if (camId && combPub.camiones.some(c => String(c.id) === String(camId))) { combPub.fijo = true; $a('combPubCamion').value = camId; combPubElegirCamion(camId); }
+}
+function grupoPubIniciar(res) {
+  document.querySelector('#combScreen h2').textContent = 'Grupo Electrógeno';
+  $a('combPubCamion').parentElement.style.display = 'none';
+  combPub.emps = (res.employees || []).map(e => ({ nombre: e.nombre, _n: kioskNormalizar(e.nombre) })).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  if (!res.grupo) { combPubAviso('error', 'Falta actualizar el sistema. Avisá al administrador.'); return; }
+  combPub.ultHoras = res.grupo.ultimas_horas;
+  if (combPub.ultHoras !== '') $a('grupoPubUlt').textContent = 'Última lectura registrada: ' + combFmtN(Number(combPub.ultHoras), 1) + ' hs';
+  $a('grupoPubDatos').style.display = 'block';
+}
+function grupoPubLleno(v) {
+  combPub.grupoLleno = v;
+  $a('grupoPubSi').classList.toggle('on', v === 'Sí'); $a('grupoPubNo').classList.toggle('on', v === 'No');
+}
+async function grupoPubEnviar() {
+  const msg = t => { const el = $a('grupoPubMsg'); el.className = 'kiosk-result error'; el.style.display = 'block'; el.textContent = t; };
+  if (combPub.busy) return;
+  const emp = combPubNombreValido();
+  const litros = combNum($a('grupoPubLitros').value), horas = combNum($a('grupoPubHoras').value), costo = combParseMoney($a('grupoPubCosto').value);
+  if (!emp) return msg('Elegí tu nombre de la lista.');
+  if (!(litros > 0)) return msg('Escribí los litros cargados.');
+  if (horas === null) return msg('Escribí las horas que marca el grupo.');
+  if (!combPub.grupoLleno) return msg('Marcá si llenaste el tanque o fue carga parcial.');
+  combPub.busy = true; $a('grupoPubBtn').disabled = true;
+  const res = await kioskApiCall('addGrupoPublica', { data: { quien: emp.nombre, litros, horas, lleno: combPub.grupoLleno, costo: costo === null ? '' : costo } });
+  combPub.busy = false; $a('grupoPubBtn').disabled = false;
+  if (!res || !res.success) return msg('No se pudo guardar: ' + ((res && res.error) || 'sin conexión'));
+  $a('combPubForm').style.display = 'none'; $a('grupoPubDatos').style.display = 'none';
+  $a('combPubDone').style.display = 'block';
+  $a('combPubDone').innerHTML = '<div class="kiosk-result ok" style="font-size:15px;padding:18px">✅ <b>¡Carga registrada!</b><br>' + combFmtN(litros, 1) + ' litros · ' + combFmtN(horas, 1) + ' hs</div><button class="sg-big ghost" style="margin-top:14px" onclick="location.reload()">Registrar otra carga</button>';
 }
 function combPubNombreValido() {
   const n = kioskNormalizar($a('combPubNombre').value);
@@ -20608,7 +20805,7 @@ function combPubFiltrar(txt) {
   const dd = $a('combPubDrop');
   dd.innerHTML = combPub.lista.length
     ? combPub.lista.map((e, i) => '<div class="kiosk-combo-option" onmousedown="combPubElegirNombre(' + i + ')" ontouchstart="combPubElegirNombre(' + i + ')">' + licEsc(e.nombre) + '</div>').join('')
-    : '<div class="kiosk-combo-empty">No figura en la nómina. Revisá cómo escribiste tu nombre.</div>';
+    : '<div class="kiosk-combo-empty">No figura en la lista. Revisá cómo escribiste tu nombre.</div>';
   dd.classList.add('open');
 }
 function combPubElegirNombre(i) { const e = combPub.lista[i]; if (!e) return; $a('combPubNombre').value = e.nombre; combPubCerrar(); }
