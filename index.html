@@ -1533,6 +1533,15 @@
 
       <!-- Registros -->
       <div class="dpanel" id="vpanel-registros">
+        <div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px">
+          <div style="font-weight:700;margin-bottom:4px">🗓️ Feriados (no se descuentan de las vacaciones)</div>
+          <div style="font-size:12px;color:var(--text3);margin-bottom:8px">Es la misma lista de feriados que usa el % de cumplimiento del checklist.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input type="date" id="vacFerNuevo" class="filter-select">
+            <button class="btn btn-primary btn-sm" onclick="vacFeriadoAgregar()">+ Agregar feriado</button>
+          </div>
+          <div id="vacFerLista" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>
+        </div>
         <div class="toolbar">
           <div class="search-box" style="flex:1">
             <span>🔍</span>
@@ -10975,7 +10984,7 @@ function vacDiasEnPeriodo(v, Y) {
   const d = (v.fecha_desde || '').slice(0, 10), h = (v.fecha_hasta || '').slice(0, 10);
   if (!d || !h) return 0;
   if (h < r.desde || d > r.hasta) return 0;
-  if (d >= r.desde && h <= r.hasta) return parseInt(v.dias) || 0;
+  if (d >= r.desde && h <= r.hasta) return vacDias(v);
   return diasHabiles(d > r.desde ? d : r.desde, h < r.hasta ? h : r.hasta);
 }
 function diasTomados(nombre, Y) {
@@ -11041,17 +11050,53 @@ function vacPopularPeriodos() {
   sel.value = String(vacPeriodoVista());
 }
 
-// Calcula días hábiles entre dos fechas (excluye sábados y domingos)
+// Feriados cargados (AAAA-MM-DD). El slice cubre el caso de que la planilla devuelva fecha con hora.
+function vacFeriados() {
+  return String((configData && configData.eq_feriados) || '').split(/[\s,;]+/)
+    .map(x => x.slice(0, 10)).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
+}
+// Días de un registro ya guardado, descontando feriados cargados después.
+function vacDias(v) {
+  const guardados = parseInt(v.dias) || 0;
+  const d = (v.fecha_desde || '').slice(0, 10), h = (v.fecha_hasta || '').slice(0, 10);
+  return d && h ? Math.min(guardados, diasHabiles(d, h)) : guardados;
+}
+function vacFeriadosRender() {
+  const box = document.getElementById('vacFerLista');
+  if (!box) return;
+  const lista = [...new Set(vacFeriados())].sort();
+  box.innerHTML = lista.map(f => `<span class="badge badge-blue">${f.split('-').reverse().join('/')}
+    <a href="#" title="Quitar" style="color:inherit;margin-left:6px;text-decoration:none" onclick="vacFeriadoQuitar('${f}');return false">✕</a></span>`).join('')
+    || '<span style="font-size:12px;color:var(--text3)">Todavía no hay feriados cargados.</span>';
+}
+async function vacFeriadosGuardar(lista) {
+  if (!await eqCfgGuardar('eq_feriados', [...new Set(lista)].sort().join(','))) return false;
+  vacFeriadosRender(); renderVacStats(); renderVacResumen(); renderVacRegistros(); renderVacFiltroMes();
+  return true;
+}
+async function vacFeriadoAgregar() {
+  const inp = document.getElementById('vacFerNuevo');
+  if (!inp.value) { showToast('Elegí la fecha del feriado', 'error'); return; }
+  if (await vacFeriadosGuardar([...vacFeriados(), inp.value])) { inp.value = ''; showToast('Feriado agregado ✓', 'success'); }
+}
+async function vacFeriadoQuitar(f) {
+  if (!confirm('¿Quitar el feriado ' + f.split('-').reverse().join('/') + '?')) return;
+  if (await vacFeriadosGuardar(vacFeriados().filter(x => x !== f))) showToast('Feriado quitado', 'success');
+}
+
+// Calcula días hábiles entre dos fechas (excluye sábados, domingos y feriados)
 function diasHabiles(desde, hasta) {
   if (!desde || !hasta) return 0;
   const d1 = new Date(desde + 'T00:00:00');
   const d2 = new Date(hasta + 'T00:00:00');
   if (d2 < d1) return 0;
+  const fer = new Set(vacFeriados());
   let count = 0;
   let cur = new Date(d1);
   while (cur <= d2) {
     const dow = cur.getDay();
-    if (dow !== 0 && dow !== 6) count++;
+    const iso = cur.getFullYear() + '-' + String(cur.getMonth() + 1).padStart(2, '0') + '-' + String(cur.getDate()).padStart(2, '0');
+    if (dow !== 0 && dow !== 6 && !fer.has(iso)) count++;
     cur.setDate(cur.getDate() + 1);
   }
   return count;
@@ -11158,6 +11203,7 @@ function renderVacResumen() {
 }
 
 function renderVacRegistros() {
+  vacFeriadosRender();
   const q   = (document.getElementById('vacRegSearch')?.value || '').toLowerCase();
   const emp = document.getElementById('vacRegEmpFilter')?.value || '';
 
@@ -11186,7 +11232,7 @@ function renderVacRegistros() {
     <td><strong>${v.empleado||''}</strong></td>
     <td>${fmtDate(v.fecha_desde)}</td>
     <td>${fmtDate(v.fecha_hasta)}</td>
-    <td><span class="badge badge-blue" style="font-family:'DM Mono',monospace">${v.dias||0} días</span></td>
+    <td><span class="badge badge-blue" style="font-family:'DM Mono',monospace">${vacDias(v)} días</span></td>
     <td style="color:var(--text3);font-size:12px">${v.observaciones||'—'}</td>
     <td class="actions-cell">
       <button class="icon-btn del" onclick="deleteVacacion('${v.__ID__}')" title="Eliminar">🗑️</button>
@@ -17274,7 +17320,7 @@ function eqFsResueltoMap() {
 }
 function eqFeriadosSet() {
   const txt = ((configData && configData.eq_feriados) || '') + ',' + ((configData && configData.limpieza_feriados) || '');
-  return new Set(txt.split(/[\s,;]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)));
+  return new Set(txt.split(/[\s,;]+/).map(x => x.slice(0, 10)).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)));
 }
 async function eqFeriadosGuardar() {
   const lista = ($a('eqCuFeriados').value || '').split(/[\s,;]+/).filter(Boolean);
