@@ -1860,6 +1860,20 @@
         </div>
 
         <div class="config-card">
+          <h3>🎂 Avisos de cumpleaños por WhatsApp</h3>
+          <p class="hint">Un día antes de cada cumpleaños (según la Nómina) llega un aviso automático, cerca de las 9 h. La APIKEY la da CallMeBot (callmebot.com, sección WhatsApp).</p>
+          <div class="config-grid">
+            <div class="config-field"><label>Número de WhatsApp</label><input type="text" id="cfg_cumple_tel" placeholder="+549..."></div>
+            <div class="config-field"><label>APIKEY de CallMeBot</label><input type="text" id="cfg_cumple_key" autocomplete="off"></div>
+          </div>
+          <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="guardarCumple()">💾 Guardar y activar</button>
+            <button class="btn btn-secondary" onclick="probarCumpleWeb()">📲 Enviar prueba</button>
+            <button class="btn btn-secondary" onclick="verCumple()">🔍 Ver número guardado</button>
+          </div>
+        </div>
+
+        <div class="config-card">
           <h3>🗓️ Excepciones puntuales de horario</h3>
           <p class="hint">Para un día específico (por ejemplo, un feriado trasladado o un evento) en que TODO el personal entra a otra hora. Mientras esté cargada, esa fecha usa esta hora en lugar del horario habitual — y nadie de esa fecha figura como tardanza por eso.</p>
           <div class="config-grid">
@@ -5163,6 +5177,7 @@ let authToken = sessionStorage.getItem('rrhh_auth_token') || null;
 let authUser = sessionStorage.getItem('rrhh_auth_user') || null;
 // Acciones que modifican datos: exigen usuario y contraseña (validado también en el backend)
 const WRITE_ACTIONS = [
+  'getCumpleConfig','saveCumpleConfig','probarCumple',
   'addEmployee','updateEmployee','deleteEmployee',
   'addConducta','updateConducta','deleteConducta',
   'addAlerta','updateAlerta','deleteAlerta','getAlertaFoto',
@@ -5354,7 +5369,7 @@ function handleRequest(e) {
     if (e.parameter.data) { try { body.data = JSON.parse(e.parameter.data); } catch(err) {} }
     if (e.parameter.id) body.id = e.parameter.id;
   }
-  var AUTH_REQUIRED = ['addGrupoManual','deleteGrupo','setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addLimpiezaCompraManual','deleteLimpiezaCompra','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento','addCombustibleManual','updateCombustible','deleteCombustible','saveCombustiblePerfil'];
+  var AUTH_REQUIRED = ['getCumpleConfig','saveCumpleConfig','probarCumple','addGrupoManual','deleteGrupo','setVisitaRevision','importarClientesVisitas','procesarVisitas','getVisitasConfig','limpiarVisitas','addEmployee','updateEmployee','deleteEmployee','addConducta','updateConducta','deleteConducta','addAlerta','updateAlerta','deleteAlerta','getAlertaFoto','addDeposito','deleteDeposito','addDistribucion','deleteDistribucion','addReclamo','updateReclamo','deleteReclamo','addEncuesta','updateEncuesta','deleteEncuesta','addPlanAccion','updatePlanAccion','deletePlanAccion','deleteFichada','updateFichada','addFichadaManual','addExcepcion','deleteExcepcion','addVacacion','deleteVacacion','addLicencia','deleteLicencia','addRopaEntrega','updateRopaEntrega','deleteRopaEntrega','addRopaIngreso','updateRopaIngreso','deleteRopaIngreso','addLimpiezaManual','deleteLimpieza','addLimpiezaCompraManual','deleteLimpiezaCompra','addCapacitacion','updateCapacitacion','deleteCapacitacion','addCapAsistenciaManual','deleteCapAsistencia','generarEncuestaCap','addAuditoria','deleteAuditoria','addAuditoriaPlan','updateAuditoriaPlan','deleteAuditoriaPlan','saveConfig','saveHorario','savePin','deletePin','deleteRackControl','updateRackHallazgo','addRackPlan','updateRackPlan','deleteRackPlan','getRackPlanFotos','addEquipo','updateEquipo','deleteEquipo','deleteEquipoControl','updateEquipoControl','addEquipoPlan','updateEquipoPlan','deleteEquipoPlan','getEquipoPlanFotos','addCamion','updateCamion','deleteCamion','deleteCamionControl','updateCamionControl','setCamionAsignaciones','addVelocidad','deleteVelocidad','saveVehiculoDocs','getVehiculoDocFoto','addMantenimiento','updateMantenimiento','deleteMantenimiento','addCombustibleManual','updateCombustible','deleteCombustible','saveCombustiblePerfil'];
   var result;
   try {
     if (AUTH_REQUIRED.indexOf(action) !== -1 && !validateToken(body.authToken, body.authUser)) {
@@ -5471,6 +5486,9 @@ function handleRequest(e) {
     else if (action === 'getMantenimientoKiosk')    result = getMantenimientoKiosk();
     else if (action === 'addMantenimientoPublico')  result = addMantenimientoPublico(body.data);
     else if (action === 'saveConfig')          result = saveConfig(body.data);
+    else if (action === 'getCumpleConfig')     result = getCumpleConfig();
+    else if (action === 'saveCumpleConfig')    result = saveCumpleConfig(body.data);
+    else if (action === 'probarCumple')        result = probarCumple();
     else if (action === 'saveHorario')         result = saveHorario(body.data);
     else if (action === 'savePin')             result = savePin(body.data);
     else if (action === 'deletePin')           result = deletePin(body.data);
@@ -7598,6 +7616,106 @@ function addMantenimientoPublico(data) {
 function sgAddRow(hoja, headers, data) {
   sgSheet(hoja, headers);
   return addRow(hoja, data);
+}
+
+// ═══ RECORDATORIO DE CUMPLEAÑOS POR WHATSAPP ═══
+var CUMPLE_HORA     = 9;                 // hora de envío (0 a 23)
+var CUMPLE_ZONA     = 'America/Argentina/Cordoba';
+
+// Ejecutar UNA sola vez: programa la revisión diaria
+function activarRecordatorioCumples() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'revisarCumpleanos') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('revisarCumpleanos').timeBased()
+    .everyDays(1).atHour(CUMPLE_HORA).inTimezone(CUMPLE_ZONA).create();
+}
+
+// Se ejecuta sola todos los días
+function revisarCumpleanos() {
+  var hoy = Utilities.formatDate(new Date(), CUMPLE_ZONA, 'yyyy-MM-dd').split('-').map(Number);
+  var manana = new Date(Date.UTC(hoy[0], hoy[1] - 1, hoy[2] + 1));
+  var dia = manana.getUTCDate(), mes = manana.getUTCMonth() + 1, anio = manana.getUTCFullYear();
+  var bisiesto = new Date(Date.UTC(anio, 1, 29)).getUTCDate() === 29;
+
+  var nombres = leerNomina_().filter(function (e) {
+    var f = diaMes_(e.nacimiento);
+    if (!f) return false;
+    // Nacidos un 29/2: en años no bisiestos se toma el 28/2
+    if (f.mes === 2 && f.dia === 29 && !bisiesto) f.dia = 28;
+    return f.dia === dia && f.mes === mes;
+  }).map(function (e) { return '• ' + e.nombre; });
+
+  if (nombres.length) {
+    enviarWhatsApp_('🎂 Recordatorio: mañana ' + dia + '/' + mes + ' cumple años:\\n' + nombres.join('\\n'));
+  }
+}
+
+// Muestra en el registro las fechas que lee de la nómina
+function verFechasNomina() {
+  leerNomina_().forEach(function (e) {
+    var f = diaMes_(e.nacimiento);
+    Logger.log(e.nombre + ' → ' + (f ? f.dia + '/' + f.mes : 'SIN FECHA VÁLIDA'));
+  });
+}
+
+function leerNomina_() {
+  var hoja = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('NOMINA');
+  if (!hoja) throw new Error('No existe la hoja NOMINA');
+  var filas = hoja.getDataRange().getValues();
+  var cab = filas.shift();
+  var iNom = cab.indexOf('nombre'), iNac = cab.indexOf('nacimiento');
+  if (iNom < 0 || iNac < 0) throw new Error('Faltan las columnas nombre o nacimiento');
+  return filas.filter(function (r) { return r[iNom]; })
+    .map(function (r) { return { nombre: r[iNom], nacimiento: r[iNac] }; });
+}
+
+function diaMes_(v) {
+  if (!v) return null;
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    var zona = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+    v = Utilities.formatDate(v, zona, 'yyyy-MM-dd');
+  }
+  var s = String(v).trim(), m;
+  if ((m = s.match(/^\\d{4}-(\\d{1,2})-(\\d{1,2})/))) return { mes: +m[1], dia: +m[2] };
+  if ((m = s.match(/^(\\d{1,2})\\/(\\d{1,2})\\/\\d{2,4}/))) return { dia: +m[1], mes: +m[2] };
+  return null;
+}
+
+function enviarWhatsApp_(texto) {
+  var p = PropertiesService.getScriptProperties();
+  var tel = p.getProperty('CUMPLE_TELEFONO'), key = p.getProperty('CUMPLE_APIKEY');
+  if (!tel || !key) throw new Error('Falta cargar el teléfono y la APIKEY en Configuración');
+  var url = 'https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(tel) +
+    '&text=' + encodeURIComponent(texto) + '&apikey=' + encodeURIComponent(key);
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  Logger.log(r.getResponseCode() + ' ' + r.getContentText());
+  if (r.getResponseCode() >= 300) throw new Error('CallMeBot respondió: ' + r.getContentText().slice(0, 200));
+}
+
+// La APIKEY queda en las propiedades del script (no se envía con los datos de la web)
+function getCumpleConfig() {
+  var p = PropertiesService.getScriptProperties();
+  return { telefono: p.getProperty('CUMPLE_TELEFONO') || '', tieneKey: !!p.getProperty('CUMPLE_APIKEY') };
+}
+
+function saveCumpleConfig(data) {
+  if (!data) return { error: 'Sin datos' };
+  var p = PropertiesService.getScriptProperties();
+  var tel = String(data.telefono || '').replace(/[^\\d+]/g, '');
+  if (!/^\\+?\\d{10,15}$/.test(tel)) return { error: 'Teléfono inválido (ej: +549...)' };
+  if (!data.apikey && !p.getProperty('CUMPLE_APIKEY')) return { error: 'Falta la APIKEY' };
+  p.setProperty('CUMPLE_TELEFONO', tel);
+  if (data.apikey) p.setProperty('CUMPLE_APIKEY', String(data.apikey).trim());
+  activarRecordatorioCumples();
+  return { success: true };
+}
+
+function probarCumple() {
+  try {
+    enviarWhatsApp_('✅ Prueba: los recordatorios de cumpleaños están funcionando.');
+    return { success: true };
+  } catch (e) { return { error: e.message }; }
 }
 
 function getOrCreateSheet(name, headers) {
@@ -13162,6 +13280,30 @@ async function useMyLocationForConfig() {
   } catch (err) {
     showToast('No se pudo obtener la ubicación: ' + ((err && err.message) || 'revisá permisos y GPS'), 'error');
   }
+}
+
+async function cumpleApi(action, body) {
+  if (!API_URL) { showToast('Primero conectá Google Sheets', 'error'); return null; }
+  const res = await apiCall(action, body);
+  if (!res || res.error) { showToast('Error: ' + (res?.error || 'sin respuesta'), 'error'); return null; }
+  return res;
+}
+async function guardarCumple() {
+  const data = { telefono: document.getElementById('cfg_cumple_tel').value.trim(), apikey: document.getElementById('cfg_cumple_key').value.trim() };
+  const res = await cumpleApi('saveCumpleConfig', { data });
+  if (res?.success) { document.getElementById('cfg_cumple_key').value = ''; showToast('Avisos activados ✓', 'success'); }
+  else if (res) showToast('Falta actualizar el script de Google', 'error');
+}
+async function probarCumpleWeb() {
+  const res = await cumpleApi('probarCumple');
+  if (res?.success) showToast('Prueba enviada, revisá WhatsApp ✓', 'success');
+  else if (res) showToast('Falta actualizar el script de Google', 'error');
+}
+async function verCumple() {
+  const res = await cumpleApi('getCumpleConfig');
+  if (!res) return;
+  document.getElementById('cfg_cumple_tel').value = res.telefono || '';
+  showToast(res.telefono ? (res.tieneKey ? 'Número y APIKEY guardados' : 'Falta la APIKEY') : 'Todavía no hay número guardado', 'success');
 }
 
 async function saveConfigForm() {
