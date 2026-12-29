@@ -1860,16 +1860,16 @@
         </div>
 
         <div class="config-card">
-          <h3>🎂 Avisos de cumpleaños por WhatsApp</h3>
-          <p class="hint">Un día antes de cada cumpleaños (según la Nómina) llega un aviso automático, cerca de las 9 h. La APIKEY la da CallMeBot (callmebot.com, sección WhatsApp).</p>
+          <h3>🎂 Avisos de cumpleaños por Telegram</h3>
+          <p class="hint">Un día antes de cada cumpleaños (según la Nómina) llega un aviso automático, cerca de las 9 h. Creá el bot con @BotFather, mandale /start y guardá el token acá. El ID del chat se detecta solo.</p>
           <div class="config-grid">
-            <div class="config-field"><label>Número de WhatsApp</label><input type="text" id="cfg_cumple_tel" placeholder="+549..."></div>
-            <div class="config-field"><label>APIKEY de CallMeBot</label><input type="text" id="cfg_cumple_key" autocomplete="off"></div>
+            <div class="config-field"><label>Token del bot</label><input type="text" id="cfg_cumple_key" autocomplete="off"></div>
+            <div class="config-field"><label>ID del chat (opcional)</label><input type="text" id="cfg_cumple_tel" placeholder="se detecta solo"></div>
           </div>
           <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
             <button class="btn btn-primary" onclick="guardarCumple()">💾 Guardar y activar</button>
             <button class="btn btn-secondary" onclick="probarCumpleWeb()">📲 Enviar prueba</button>
-            <button class="btn btn-secondary" onclick="verCumple()">🔍 Ver número guardado</button>
+            <button class="btn btn-secondary" onclick="verCumple()">🔍 Ver chat guardado</button>
           </div>
         </div>
 
@@ -7618,7 +7618,7 @@ function sgAddRow(hoja, headers, data) {
   return addRow(hoja, data);
 }
 
-// ═══ RECORDATORIO DE CUMPLEAÑOS POR WHATSAPP ═══
+// ═══ RECORDATORIO DE CUMPLEAÑOS POR TELEGRAM ═══
 var CUMPLE_HORA     = 9;                 // hora de envío (0 a 23)
 var CUMPLE_ZONA     = 'America/Argentina/Cordoba';
 
@@ -7647,7 +7647,7 @@ function revisarCumpleanos() {
   }).map(function (e) { return '• ' + e.nombre; });
 
   if (nombres.length) {
-    enviarWhatsApp_('🎂 Recordatorio: mañana ' + dia + '/' + mes + ' cumple años:\\n' + nombres.join('\\n'));
+    enviarTelegram_('🎂 Recordatorio: mañana ' + dia + '/' + mes + ' cumple años:\\n' + nombres.join('\\n'));
   }
 }
 
@@ -7682,38 +7682,53 @@ function diaMes_(v) {
   return null;
 }
 
-function enviarWhatsApp_(texto) {
-  var p = PropertiesService.getScriptProperties();
-  var tel = p.getProperty('CUMPLE_TELEFONO'), key = p.getProperty('CUMPLE_APIKEY');
-  if (!tel || !key) throw new Error('Falta cargar el teléfono y la APIKEY en Configuración');
-  var url = 'https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(tel) +
-    '&text=' + encodeURIComponent(texto) + '&apikey=' + encodeURIComponent(key);
-  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-  Logger.log(r.getResponseCode() + ' ' + r.getContentText());
-  if (r.getResponseCode() >= 300) throw new Error('CallMeBot respondió: ' + r.getContentText().slice(0, 200));
+function telegramApi_(token, metodo, datos) {
+  var r = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + metodo,
+    { method: 'post', payload: datos || {}, muteHttpExceptions: true });
+  var j = JSON.parse(r.getContentText());
+  if (!j.ok) throw new Error('Telegram respondió: ' + j.description);
+  return j.result;
 }
 
-// La APIKEY queda en las propiedades del script (no se envía con los datos de la web)
+function enviarTelegram_(texto) {
+  var p = PropertiesService.getScriptProperties();
+  var token = p.getProperty('CUMPLE_TG_TOKEN'), chat = p.getProperty('CUMPLE_TG_CHAT');
+  if (!token || !chat) throw new Error('Falta configurar Telegram en Configuración');
+  telegramApi_(token, 'sendMessage', { chat_id: chat, text: texto });
+}
+
+// El token queda en las propiedades del script (no se envía con los datos de la web)
 function getCumpleConfig() {
   var p = PropertiesService.getScriptProperties();
-  return { telefono: p.getProperty('CUMPLE_TELEFONO') || '', tieneKey: !!p.getProperty('CUMPLE_APIKEY') };
+  return { chat: p.getProperty('CUMPLE_TG_CHAT') || '', tieneToken: !!p.getProperty('CUMPLE_TG_TOKEN') };
 }
 
 function saveCumpleConfig(data) {
   if (!data) return { error: 'Sin datos' };
   var p = PropertiesService.getScriptProperties();
-  var tel = String(data.telefono || '').replace(/[^\\d+]/g, '');
-  if (!/^\\+?\\d{10,15}$/.test(tel)) return { error: 'Teléfono inválido (ej: +549...)' };
-  if (!data.apikey && !p.getProperty('CUMPLE_APIKEY')) return { error: 'Falta la APIKEY' };
-  p.setProperty('CUMPLE_TELEFONO', tel);
-  if (data.apikey) p.setProperty('CUMPLE_APIKEY', String(data.apikey).trim());
+  var token = String(data.token || '').trim() || p.getProperty('CUMPLE_TG_TOKEN');
+  if (!token) return { error: 'Falta el token del bot' };
+  var chat = String(data.chat || '').trim();
+  try {
+    if (!chat) {
+      // Detecta el chat a partir del último mensaje que recibió el bot
+      var ult = telegramApi_(token, 'getUpdates').reverse();
+      for (var i = 0; i < ult.length && !chat; i++) {
+        var m = ult[i].message || ult[i].my_chat_member;
+        if (m) chat = String(m.chat.id);
+      }
+      if (!chat) return { error: 'Primero mandale /start a tu bot en Telegram y volvé a guardar' };
+    }
+  } catch (e) { return { error: e.message }; }
+  p.setProperty('CUMPLE_TG_TOKEN', token);
+  p.setProperty('CUMPLE_TG_CHAT', chat);
   activarRecordatorioCumples();
-  return { success: true };
+  return { success: true, chat: chat };
 }
 
 function probarCumple() {
   try {
-    enviarWhatsApp_('✅ Prueba: los recordatorios de cumpleaños están funcionando.');
+    enviarTelegram_('✅ Prueba: los recordatorios de cumpleaños están funcionando.');
     return { success: true };
   } catch (e) { return { error: e.message }; }
 }
@@ -13289,21 +13304,21 @@ async function cumpleApi(action, body) {
   return res;
 }
 async function guardarCumple() {
-  const data = { telefono: document.getElementById('cfg_cumple_tel').value.trim(), apikey: document.getElementById('cfg_cumple_key').value.trim() };
+  const data = { chat: document.getElementById('cfg_cumple_tel').value.trim(), token: document.getElementById('cfg_cumple_key').value.trim() };
   const res = await cumpleApi('saveCumpleConfig', { data });
-  if (res?.success) { document.getElementById('cfg_cumple_key').value = ''; showToast('Avisos activados ✓', 'success'); }
+  if (res?.success) { document.getElementById('cfg_cumple_key').value = ''; document.getElementById('cfg_cumple_tel').value = res.chat; showToast('Avisos activados ✓', 'success'); }
   else if (res) showToast('Falta actualizar el script de Google', 'error');
 }
 async function probarCumpleWeb() {
   const res = await cumpleApi('probarCumple');
-  if (res?.success) showToast('Prueba enviada, revisá WhatsApp ✓', 'success');
+  if (res?.success) showToast('Prueba enviada, revisá Telegram ✓', 'success');
   else if (res) showToast('Falta actualizar el script de Google', 'error');
 }
 async function verCumple() {
   const res = await cumpleApi('getCumpleConfig');
   if (!res) return;
-  document.getElementById('cfg_cumple_tel').value = res.telefono || '';
-  showToast(res.telefono ? (res.tieneKey ? 'Número y APIKEY guardados' : 'Falta la APIKEY') : 'Todavía no hay número guardado', 'success');
+  document.getElementById('cfg_cumple_tel').value = res.chat || '';
+  showToast(res.chat && res.tieneToken ? 'Telegram configurado' : 'Todavía no está configurado', 'success');
 }
 
 async function saveConfigForm() {
